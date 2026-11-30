@@ -14,9 +14,9 @@ def select_agent(question, mode, catalog, allowed):
             raise ValueError("Elige un agente al principio del mensaje, por ejemplo @ventas.")
         return None, question
     agent_id = match.group(1).lower()
-    if agent_id not in catalog:
+    if agent_id not in catalog and agent_id != "general":
         raise ValueError(f"No existe el agente @{agent_id}.")
-    if agent_id not in allowed:
+    if agent_id != "general" and agent_id not in allowed:
         raise PermissionError(f"No tienes acceso al agente @{agent_id}.")
     cleaned = question[match.end():].strip()
     if not cleaned:

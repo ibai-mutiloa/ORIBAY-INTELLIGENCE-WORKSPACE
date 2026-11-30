@@ -29,7 +29,7 @@ from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.units import mm
 from email.message import EmailMessage
 from googleapiclient.discovery import build
-from router import (decide, draft_business_email, draft_pdf_analysis, answer_from_drive, answer_from_attachment,
+from router import (decide, draft_business_email, draft_pdf_analysis, answer_from_drive, answer_from_attachment, answer_general,
                     summarize_conversation, FOLLOWUP_TERMS, requested_intent, restrict_to_allowed,
                     semantic_clarification, AgentAccessDenied)
 from user_data_auth import (UserBigQueryAuthError, begin_oauth, disconnect_oauth,
@@ -284,6 +284,28 @@ def conversation_recent_agent_turns(conversation_ref, max_turns=5):
         if len(segment) >= max_turns:
             break
     return list(reversed(segment))
+
+
+def conversation_recent_general_turns(conversation_ref, max_turns=5):
+    """Keep general chat context only while the latest turns remain general."""
+    if conversation_ref is None:
+        return []
+    messages = list(conversation_ref.collection("messages")
+                    .order_by("created_at", direction=firestore.Query.DESCENDING)
+                    .limit(max_turns * 2 + 4).stream())
+    paired = {}
+    turns = []
+    for snapshot in reversed(messages):
+        item = snapshot.to_dict() or {}
+        turn_id = item.get("turn_id")
+        if item.get("kind") == "user" and turn_id:
+            paired[turn_id] = str(item.get("question", ""))[:700]
+        elif item.get("kind") == "assistant" and turn_id:
+            if item.get("route") != "general":
+                turns.clear()
+            elif paired.get(turn_id):
+                turns.append({"question": paired[turn_id], "answer": str(item.get("answer", ""))[:1400]})
+    return turns[-max_turns:]
 
 
 def needs_previous_turn(question):
@@ -1051,7 +1073,25 @@ def attachment_download(conversation_id, attachment_id):
         return jsonify(error="No se encontró este archivo."), 404
     item = snapshot.to_dict()
     content = storage.Client(project=PROJECT).bucket(LIBRARY_BUCKET).blob(item["path"]).download_as_bytes()
-    return send_file(io.BytesIO(content), as_attachment=True, download_name=item["name"])
+    preview_pdf = request.args.get("preview") == "1" and item["name"].lower().endswith(".pdf")
+    response = send_file(io.BytesIO(content), mimetype="application/pdf" if preview_pdf else "application/octet-stream",
+                         as_attachment=not preview_pdf, download_name=item["name"])
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = "frame-ancestors 'self'" if preview_pdf else "default-src 'none'"
+    return response
+
+
+@app.get("/api/conversations/<conversation_id>/attachments/<attachment_id>/preview")
+def attachment_preview(conversation_id, attachment_id):
+    ref, _ = owned_conversation(conversation_id)
+    if ref is None:
+        return jsonify(error="No se encontró esta conversación."), 404
+    snapshot = ref.collection("attachments").document(attachment_id).get()
+    if not snapshot.exists:
+        return jsonify(error="No se encontró este archivo."), 404
+    item = snapshot.to_dict()
+    return jsonify(name=item["name"], text=item["text"], size=item["size"],
+                   pdf=item["name"].lower().endswith(".pdf"))
 
 
 @app.get("/api/conversations/<conversation_id>")
@@ -1119,7 +1159,7 @@ def ask():
     try:
         explicit_agent = re.match(r"^\s*@([a-z][a-z0-9_-]{1,39})(?=\s|$)", question, re.IGNORECASE)
         selected_agent, clean_question = select_agent(question, mode, CATALOG,
-                                                      allowed_data_agents() if explicit_agent else [])
+                                                      allowed_data_agents() if explicit_agent and explicit_agent.group(1).lower() != "general" else [])
     except PermissionError as exc:
         return jsonify(error=str(exc)), 403
     except ValueError as exc:
@@ -1157,8 +1197,8 @@ def ask():
         return jsonify(error="Crea una conversación antes de adjuntar el archivo."), 400
     try:
         if attachment:
-            agent = selected_agent
-            if not agent and re.search(r"\b(?:bigquery|datos actuales|datos corporativos|ventas oribay|aplicaci[oó]n adhesiva|agente de (?:ventas|producci[oó]n|expediciones)|con (?:la )?(?:facturaci[oó]n|ventas|oee|pedidos|expediciones))\b", clean_question, re.IGNORECASE):
+            agent = selected_agent if selected_agent in CATALOG else None
+            if not agent and selected_agent != "general" and re.search(r"\b(?:bigquery|datos actuales|datos corporativos|ventas oribay|aplicaci[oó]n adhesiva|agente de (?:ventas|producci[oó]n|expediciones)|con (?:la )?(?:facturaci[oó]n|ventas|oee|pedidos|expediciones))\b", clean_question, re.IGNORECASE):
                 plan = decide(clean_question, allowed_agents=allowed_data_agents())
                 agent = plan.get("data_agent") if plan.get("data_agent") in CATALOG else None
             agent_result = None
@@ -1192,8 +1232,22 @@ def ask():
             history = [{**turn, "answer": focused_prior_answer(clean_question, turn["answer"])} for turn in history]
         if selected_agent:
             history = [turn for turn in history if turn["route"] == selected_agent]
-        allowed = [selected_agent] if selected_agent else (None if requested_intent(clean_question) == "drive" else allowed_data_agents())
-        plan = decide(clean_question, history, allowed_agents=allowed, forced_agent=selected_agent)
+        if selected_agent == "general":
+            plan = {"route": "general", "data_agent": "", "router_mode": "Manual @general"}
+        else:
+            try:
+                available = allowed_data_agents() if requested_intent(clean_question) != "drive" else None
+            except UserBigQueryAuthError:
+                available = []
+            allowed = [selected_agent] if selected_agent else available
+            plan = decide(clean_question, history, allowed_agents=allowed, forced_agent=selected_agent)
+        if plan["route"] == "general":
+            result = execute_and_store(clean_question, plan,
+                                       conversation_history=conversation_recent_general_turns(conversation_ref))
+            if conversation_ref:
+                save_conversation_result(conversation_ref, question, result, turn_id=turn_id)
+                result["conversation_id"] = conversation_id
+            return jsonify(**result)
         source = followup_source(clean_question, history) if needs_previous_turn(clean_question) else None
         if cross_agent_reference_missing(clean_question, source, plan.get("data_agent")):
             result = {"route": "clarificacion", "data_agent": "", "plan": {"router_mode": "contexto"},
@@ -1256,7 +1310,7 @@ def execute_request():
     payload = request.get_json(silent=True) or {}
     question = str(payload.get("question", "")).strip()
     plan = payload.get("plan") or {}
-    if not 1 <= len(question) <= 2000 or plan.get("route") not in (set(CATALOG) | {"alerta", "pdf", "correo", "drive", "presentacion"}):
+    if not 1 <= len(question) <= 2000 or plan.get("route") not in (set(CATALOG) | {"alerta", "pdf", "correo", "drive", "presentacion", "general"}):
         return jsonify(error="Solicitud no válida."), 400
     issue = semantic_clarification(question)
     if issue:
@@ -1275,6 +1329,10 @@ def execute_request():
 
 def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
         route = plan["route"]
+        if route == "general":
+            return {"route": "general", "data_agent": "", "plan": plan,
+                    "steps": [{"name": "Gemini", "detail": "Respuesta general; sin consultar BigQuery", "status": "done"}],
+                    "answer": answer_general(question, conversation_history)}
         if route != "drive":
             restrict_to_allowed(plan, question, allowed_data_agents(), strict=True)
             route = plan["route"]

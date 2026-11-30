@@ -1,0 +1,94 @@
+import unittest
+from unittest.mock import MagicMock, patch
+
+from app import app, conversation_recent_general_turns
+from router import _fallback, decide, restrict_to_allowed
+
+
+class GeneralAndPreviewTests(unittest.TestCase):
+    def test_obvious_road_safety_question_never_routes_to_sales(self):
+        plan = _fallback("¿Qué recomendaciones de seguridad vial debo seguir al venir al trabajo?")
+        self.assertEqual(plan["route"], "general")
+        self.assertEqual(restrict_to_allowed(plan, "seguridad vial al venir al trabajo", [])["data_agent"], "")
+        self.assertEqual(_fallback("Muestra la facturación de la pieza 24")["route"], "ventas")
+
+    def test_gemini_router_can_choose_general_without_data_access(self):
+        class FakeClient:
+            class models:
+                @staticmethod
+                def generate_content(**_kwargs):
+                    return type("Response", (), {"text": '{"route":"general","data_agent":""}'})()
+        with patch("router.Client", return_value=FakeClient()):
+            plan = decide("¿Cómo puedo organizar mejor mi jornada?", allowed_agents=[])
+        self.assertEqual((plan["route"], plan["data_agent"]), ("general", ""))
+
+    def test_sales_question_cannot_be_downgraded_to_general(self):
+        plan = restrict_to_allowed({"route": "general", "data_agent": ""},
+                                   "Muestra la facturación de la pieza 24", ["ventas"])
+        self.assertEqual((plan["route"], plan["data_agent"]), ("ventas", "ventas"))
+
+    def test_general_chat_never_queries_bigquery(self):
+        with patch("app.answer_general", return_value="Reduce la velocidad y mantén distancia."), \
+             patch("app.query_agent") as query_agent, \
+             patch("app.allowed_data_agents", return_value=[]):
+            response = app.test_client().post("/api/ask", json={"question": "@general Consejos de seguridad vial", "agent_mode": "manual"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["route"], "general")
+        query_agent.assert_not_called()
+
+    def test_automatic_general_chat_never_queries_bigquery(self):
+        with patch("app.answer_general", return_value="Mantén la distancia de seguridad."), \
+             patch("app.query_agent") as query_agent, \
+             patch("app.allowed_data_agents", return_value=["ventas"]), \
+             patch("app.decide", return_value={"route": "general", "data_agent": "", "router_mode": "Gemini"}):
+            response = app.test_client().post("/api/ask", json={"question": "Consejos de seguridad vial al venir al trabajo"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["route"], "general")
+        query_agent.assert_not_called()
+
+    def test_general_history_stops_at_agent_turn(self):
+        ref = MagicMock()
+        chronological = [
+            MagicMock(to_dict=lambda: {"kind": "user", "turn_id": "1", "question": "Hola"}),
+            MagicMock(to_dict=lambda: {"kind": "assistant", "turn_id": "1", "route": "general", "answer": "Hola"}),
+            MagicMock(to_dict=lambda: {"kind": "user", "turn_id": "2", "question": "Ventas"}),
+            MagicMock(to_dict=lambda: {"kind": "assistant", "turn_id": "2", "route": "ventas", "answer": "100"}),
+            MagicMock(to_dict=lambda: {"kind": "user", "turn_id": "3", "question": "Seguridad vial"}),
+            MagicMock(to_dict=lambda: {"kind": "assistant", "turn_id": "3", "route": "general", "answer": "Distancia"}),
+        ]
+        ref.collection.return_value.order_by.return_value.limit.return_value.stream.return_value = list(reversed(chronological))
+        self.assertEqual(conversation_recent_general_turns(ref), [{"question": "Seguridad vial", "answer": "Distancia"}])
+
+    def test_preview_requires_owned_conversation(self):
+        with patch("app.owned_conversation", return_value=(None, None)):
+            response = app.test_client().get("/api/conversations/other/attachments/file/preview")
+        self.assertEqual(response.status_code, 404)
+
+    def test_preview_returns_extracted_text_without_downloading_original(self):
+        ref = MagicMock()
+        snapshot = ref.collection.return_value.document.return_value.get.return_value
+        snapshot.exists = True
+        snapshot.to_dict.return_value = {"name": "informe.pdf", "text": "Página 1: datos", "size": 2345}
+        with patch("app.owned_conversation", return_value=(ref, {})), patch("app.storage.Client") as storage_client:
+            response = app.test_client().get("/api/conversations/chat/attachments/file/preview")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json["pdf"])
+        self.assertEqual(response.json["text"], "Página 1: datos")
+        storage_client.assert_not_called()
+
+    def test_pdf_preview_is_inline_but_download_remains_attachment(self):
+        ref = MagicMock()
+        snapshot = ref.collection.return_value.document.return_value.get.return_value
+        snapshot.exists = True
+        snapshot.to_dict.return_value = {"name": "informe.pdf", "path": "owner/file"}
+        with patch("app.owned_conversation", return_value=(ref, {})), patch("app.storage.Client") as storage_client:
+            storage_client.return_value.bucket.return_value.blob.return_value.download_as_bytes.return_value = b"%PDF-test"
+            inline = app.test_client().get("/api/conversations/chat/attachments/file?preview=1")
+            download = app.test_client().get("/api/conversations/chat/attachments/file")
+        self.assertEqual(inline.status_code, 200)
+        self.assertIn("inline", inline.headers["Content-Disposition"])
+        self.assertIn("attachment", download.headers["Content-Disposition"])
+
+
+if __name__ == "__main__":
+    unittest.main()

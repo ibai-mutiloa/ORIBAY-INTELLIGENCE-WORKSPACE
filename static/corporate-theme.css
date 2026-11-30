@@ -123,6 +123,27 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .composer .file-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer form .file-chip button { border: 0; background: transparent; color: #244d84; padding: 0 4px; font-size: 18px; }
 .attachment-link { display: block; margin-top: 8px; color: #174d99; font-size: 12px; text-decoration: underline; overflow-wrap: anywhere; }
+.attachment-card { width: min(100%, 380px); display: flex; align-items: center; gap: 11px; margin-top: 10px; padding: 11px; border: 1px solid #cbdcf3; border-radius: 11px; background: #fff; color: #153d76; text-align: left; cursor: pointer; box-shadow: 0 3px 12px #173c710c; }
+.attachment-card:hover, .attachment-card:focus-visible { border-color: #2c65b2; box-shadow: 0 5px 18px #173c7122; }
+.attachment-card-icon { flex: none; display: grid; place-items: center; width: 39px; height: 43px; border-radius: 7px; background: #e9f1fc; color: #0b4293; font-size: 11px; font-weight: 800; }
+.attachment-card-details { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.attachment-card-details strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.attachment-card-details small { color: #6b809d; font-size: 11px; }
+.attachment-card-arrow { color: #4878b6; }
+.attachment-preview { width: min(1000px, calc(100vw - 28px)); height: min(820px, calc(100dvh - 28px)); max-width: none; max-height: none; padding: 0; border: 1px solid #cbd8e8; border-radius: 14px; box-shadow: 0 24px 70px #071d4066; color: #1d3557; }
+.attachment-preview::backdrop { background: #091d3d99; backdrop-filter: blur(3px); }
+.attachment-preview[open] { display: flex; flex-direction: column; }
+.attachment-preview-header { position: static; display: flex; justify-content: space-between; align-items: center; height: auto; min-height: 76px; padding: 16px 20px; border-bottom: 1px solid #e0e8f1; }
+.attachment-preview-header h2 { margin: 2px 0 0; font-size: 17px; overflow-wrap: anywhere; }
+.attachment-preview-header .eyebrow { margin: 0; font-size: 10px; }
+.attachment-preview-close { border: 0; background: #edf3fb; color: #2a4b75; width: 34px; height: 34px; border-radius: 8px; font-size: 24px; cursor: pointer; }
+.attachment-preview-body { min-height: 0; flex: 1; overflow: auto; padding: 14px 20px; background: #f4f7fb; }
+.attachment-preview-body iframe { display: block; width: 100%; height: min(62vh, 610px); border: 1px solid #d9e2ed; border-radius: 6px; background: #fff; }
+.attachment-preview-body details { padding: 12px; background: #fff; border-radius: 8px; }
+.attachment-preview-body pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.6 system-ui; color: #344d6d; }
+.attachment-preview-text { margin: 0; padding: 20px; border: 1px solid #e1e8f1; border-radius: 8px; background: #fff; }
+.attachment-preview-actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 13px 20px; border-top: 1px solid #e0e8f1; background: #fff; }
+@media (max-width: 720px) { .attachment-preview-header { padding: 12px 14px; } .attachment-preview-body { padding: 8px; } .attachment-preview-actions { padding: 10px; } }
 .composer footer.manual-agent-mode > span { display: none; }
 .agent-mention-menu { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .agent-mention-menu[hidden] { display: none; }

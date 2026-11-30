@@ -7,6 +7,63 @@
   const introTemplate = document.querySelector('#intro')?.cloneNode(true);
   document.querySelector('#intro .prompts')?.setAttribute('hidden', '');
   const backdrop = document.querySelector('#sidebar-backdrop');
+  const previewDialog = document.createElement('dialog');
+  previewDialog.className = 'attachment-preview';
+  document.body.append(previewDialog);
+  previewDialog.addEventListener('click', event => { if (event.target === previewDialog) previewDialog.close(); });
+  function attachmentCard(conversationId, attachmentId, name) {
+    const button = make('button', 'attachment-card');
+    button.type = 'button';
+    button.append(make('span', 'attachment-card-icon', name.toLowerCase().endsWith('.pdf') ? 'PDF' : '▤'));
+    const details = make('span', 'attachment-card-details');
+    details.append(make('strong', '', name), make('small', '', 'Vista previa · Descargar'));
+    button.append(details, make('span', 'attachment-card-arrow', '↗'));
+    button.addEventListener('click', async () => {
+      previewDialog.replaceChildren(make('p', 'notice', 'Cargando vista previa…'));
+      previewDialog.showModal();
+      const base = `/api/conversations/${encodeURIComponent(conversationId)}/attachments/${encodeURIComponent(attachmentId)}`;
+      try {
+        const data = await api(`${base}/preview`);
+        const header = make('header', 'attachment-preview-header');
+        const heading = make('div', '');
+        heading.append(make('span', 'eyebrow', 'ARCHIVO DE ESTA CONVERSACIÓN'), make('h2', '', data.name));
+        const close = make('button', 'attachment-preview-close', '×');
+        close.type = 'button';
+        close.setAttribute('aria-label', 'Cerrar vista previa');
+        close.addEventListener('click', () => previewDialog.close());
+        header.append(heading, close);
+        const body = make('div', 'attachment-preview-body');
+        if (data.pdf) {
+          const frame = document.createElement('iframe');
+          frame.title = `Vista previa de ${data.name}`;
+          frame.src = `${base}?preview=1`;
+          body.append(frame);
+          const extract = document.createElement('details');
+          extract.append(make('summary', '', 'Ver texto extraído que utiliza el asistente'),
+                         make('pre', '', data.text));
+          body.append(extract);
+        } else {
+          body.append(make('pre', 'attachment-preview-text', data.text));
+        }
+        const actions = make('div', 'attachment-preview-actions');
+        const download = make('a', 'library-action', 'Descargar archivo');
+        download.href = base;
+        download.setAttribute('download', data.name);
+        actions.append(download);
+        if (data.pdf) {
+          const open = make('a', 'library-action', 'Abrir PDF en otra pestaña');
+          open.href = `${base}?preview=1`;
+          open.target = '_blank';
+          open.rel = 'noopener noreferrer';
+          actions.append(open);
+        }
+        previewDialog.replaceChildren(header, body, actions);
+      } catch (error) {
+        previewDialog.replaceChildren(make('p', 'notice', error.message));
+      }
+    });
+    return button;
+  }
   let activeId = null;
   let activeTitle = '';
   let pendingFile = null;
@@ -59,9 +116,9 @@
     workspaceInput.placeholder = agentMode === 'manual'
       ? 'Empieza con @ventas o elige un agente…'
       : 'Pregunta por ventas, producción, expediciones o pide una acción…';
-    mentionMenu.hidden = agentMode !== 'manual' || !agentCatalog.length;
+    mentionMenu.hidden = agentMode !== 'manual';
     mentionMenu.replaceChildren();
-    for (const item of agentCatalog) {
+    for (const item of [{id: 'general', name: 'Asistente general'}, ...agentCatalog]) {
       const button = make('button', 'agent-mention-option', `@${item.id} · ${item.name}`);
       button.type = 'button';
       button.addEventListener('click', () => {
@@ -146,9 +203,16 @@
       });
       intro.querySelector('.prompts')?.append(button);
     }
+    const generalButton = make('button', '', '✦  Preguntar al asistente general');
+    generalButton.type = 'button';
+    generalButton.addEventListener('click', () => {
+      workspaceInput.value = `${agentMode === 'manual' ? '@general ' : ''}¿Qué recomendaciones de seguridad vial debo seguir al venir al trabajo?`;
+      workspaceInput.focus();
+    });
+    intro.querySelector('.prompts')?.append(generalButton);
     intro.querySelector('.prompts')?.removeAttribute('hidden');
     if (!accessibleAgents.length) {
-      intro.querySelector('.prompts')?.append(make('p', 'notice', 'Conecta Google para ver las consultas disponibles para tu cuenta.'));
+      intro.querySelector('.prompts')?.append(make('p', 'notice', 'Puedes usar el asistente general. Conecta Google para consultar los agentes de datos disponibles para tu cuenta.'));
     }
     workspaceChat.replaceChildren(intro);
   }
@@ -335,7 +399,7 @@
   function makeAssistantCard(message) {
     const card = make('article', 'msg bot');
     card.append(make('div', 'eyebrow', 'ORIBAY · ASISTENTE'));
-    const routeNames = { ventas: 'Consulta de ventas', adhesiva: 'Aplicación Adhesiva', expediciones: 'Logística · Expediciones', pdf: 'Informe', presentacion: 'Presentación', correo: 'Gmail · mensaje', drive: 'Google Drive', alerta: 'Alerta', error: 'Solicitud' };
+    const routeNames = { ventas: 'Consulta de ventas', adhesiva: 'Aplicación Adhesiva', expediciones: 'Logística · Expediciones', general: 'Gemini · Asistente general', archivo: 'Archivo de la conversación', pdf: 'Informe', presentacion: 'Presentación', correo: 'Gmail · mensaje', drive: 'Google Drive', alerta: 'Alerta', error: 'Solicitud' };
     const trace = make('div', 'tool-run');
     stage(trace, '✦', 'Conversación', routeNames[message.route] || 'Respuesta guardada', 'done');
     if (message.route === 'drive') stage(trace, serviceIcon('drive'), 'Google Drive', message.answer || 'Acción preparada', 'done');
@@ -445,9 +509,7 @@
           previousQuestion = message.question || '';
           const bubble = make('div', 'msg user', previousQuestion);
           if (message.attachment_id) {
-            const link = make('a', 'attachment-link', `📎 ${message.attachment_name}`);
-            link.href = `/api/conversations/${encodeURIComponent(id)}/attachments/${encodeURIComponent(message.attachment_id)}`;
-            bubble.append(link);
+            bubble.append(attachmentCard(id, message.attachment_id, message.attachment_name || 'Archivo adjunto'));
           }
           workspaceChat.append(bubble);
         } else {
@@ -508,16 +570,15 @@
         const uploadResult = await uploaded.json();
         if (!uploaded.ok) throw Error(uploadResult.error || 'No se pudo adjuntar el archivo.');
         attachmentId = uploadResult.id;
-        const link = make('a', 'attachment-link', `📎 ${uploadResult.name}`);
-        link.href = `/api/conversations/${encodeURIComponent(activeId)}/attachments/${encodeURIComponent(attachmentId)}`;
-        userBubble.querySelector('.attachment-link')?.replaceWith(link);
+        userBubble.querySelector('.attachment-link')?.replaceWith(
+          attachmentCard(activeId, attachmentId, uploadResult.name));
       }
       await refreshHistory();
       const data = await sendJson('/api/ask', { question, conversation_id: activeId,
         agent_mode: selectedFile && !/^@/i.test(question) ? 'auto' : agentMode, attachment_id: attachmentId });
       if (selectedFile) { pendingFile = null; fileInput.value = ''; fileChip.hidden = true; workspaceInput.required = true; }
       run.replaceChildren();
-      const stepIcons = { Router: '✦', Archivo: '📎', Regla: '◷', 'Ventas Oribay': '▥', 'Aplicación Adhesiva': '▥', 'Logística - Expediciones': '⇢', PDF: '▤', 'Google Slides': serviceIcon('drive'), Gmail: serviceIcon('gmail'), Drive: serviceIcon('drive') };
+      const stepIcons = { Router: '✦', Gemini: '✦', Archivo: '📎', Regla: '◷', 'Ventas Oribay': '▥', 'Aplicación Adhesiva': '▥', 'Logística - Expediciones': '⇢', PDF: '▤', 'Google Slides': serviceIcon('drive'), Gmail: serviceIcon('gmail'), Drive: serviceIcon('drive') };
       const completedSteps = data.steps?.length ? data.steps : [{ name: 'Router', detail: `Ruta elegida: ${data.route}`, status: 'done' }];
       completedSteps.forEach((item, index) => {
         const row = stage(run, stepIcons[item.name] || '✦', item.name, item.detail || 'Paso completado', item.status === 'error' ? 'error' : 'done');
