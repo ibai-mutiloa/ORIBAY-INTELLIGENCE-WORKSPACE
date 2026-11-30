@@ -1,5 +1,7 @@
 # Oribay Intelligence
 
+**Estado actual:** el hub consulta Ventas Oribay, Aplicación Adhesiva y Logística - Expediciones con los permisos del usuario. La batería reproducible y sus límites están en [docs/reliability-battery.md](docs/reliability-battery.md). Las secciones históricas de este README describen estados anteriores y no sustituyen esa evaluación.
+
 ## Presentaciones editables (piloto)
 
 La ruta `presentacion` consulta Ventas Oribay o Aplicación Adhesiva con la identidad del usuario. Si la petición menciona expresamente ambos ámbitos, consulta los dos agentes por separado y no crea el archivo si falta evidencia de uno de ellos. Gemini redacta tres secciones con los resultados recibidos y Google Slides crea una presentación editable de seis diapositivas en el Drive personal del usuario. El archivo se basa en la plantilla privada `gs://aad-analitica-oee-oribay-library/templates/oribay-presentation-20261124.pptx`, proporcionada por Oribay, y el enlace queda en la conversación y en Tu espacio. Google Slides API debe estar habilitada en `aad-analitica-oee`; la autorización de Drive existente sirve para crear el documento.

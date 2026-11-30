@@ -15,7 +15,8 @@ EXPEDITION_TERMS = re.compile(
     r"\b(?:env[ií]os?|albaranes?|transportistas?|entregas?|trazabilidad|tracking|picking|lotes?|"
     r"retrasad[oa]s?|urgencias?|muelle|stock|inventario|cuarentena)\b|"
     r"\bpedidos?\b.{0,60}\bvencid[oa]s?\b|\bvencid[oa]s?\b.{0,60}\bpedidos?\b|"
-    r"\b(?:fecha|salida)\s+prevista\s+de\s+salida\b|\bfase\s+operativa\b",
+    r"\b(?:fecha|salida)\s+prevista\s+de\s+salida\b|\bfase\s+operativa\b|"
+    r"\bpendiente(?:s)?\s+de\s+recepci[oó]n\b",
     re.IGNORECASE)
 FOLLOWUP_TERMS = re.compile(r"\b(?:que\s+(?:has|hab[ií]as|hemos)\s+(?:considerado|usado|visto|analizado)|"
                             r"(?:referencias?|piezas?|datos|resultados?)\s+(?:que\s+)?(?:has|hemos)\s+(?:considerado|visto|usado)|"
@@ -33,6 +34,10 @@ EXPLICIT_EXPEDITIONS = EXPEDITION_TERMS
 
 
 def explicit_domain(message: str) -> str | None:
+    if ((FOLLOWUP_TERMS.search(message) or CONTEXT_REFERENCE.search(message))
+            and not SALES_METRICS.search(message) and not EXPLICIT_ADHESIVE.search(message)
+            and not EXPEDITION_TERMS.search(message)):
+        return None
     if EXPEDITION_TERMS.search(message) and not SALES_METRICS.search(message) and not EXPLICIT_ADHESIVE.search(message):
         return "expediciones"
     matches = {key for key, pattern in (("ventas", EXPLICIT_SALES), ("adhesiva", EXPLICIT_ADHESIVE),

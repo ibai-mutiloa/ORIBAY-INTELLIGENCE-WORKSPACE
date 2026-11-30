@@ -366,15 +366,15 @@ def focused_prior_answer(question, answer):
 
 def missing_report_evidence(result):
     """Do not turn an agent's request for missing identifiers into a downloadable PDF."""
-    if result.get("tables") or result.get("charts"):
-        return False
     answer = str(result.get("answer", ""))
-    return bool(re.search(
+    if re.search(
         r"no\s+se\s+dispone\s+de\s+(?:la\s+)?informaci[oó]n\s+necesaria|"
         r"no\s+se\s+(?:ha\s+)?proporcionad[oa]\s+(?:un|la|el)|"
         r"no\s+es\s+posible\s+proceder|"
         r"por\s+favor,?\s+proporcion[ae]",
-        answer, re.IGNORECASE))
+        answer, re.IGNORECASE):
+        return True
+    return not bool(answer.strip() or result.get("tables") or result.get("charts"))
 
 
 def reconcile_top_two_share(answer, tables):
