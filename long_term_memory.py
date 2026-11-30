@@ -1,47 +1,49 @@
 """User-scoped memory calls to Agent Platform Memory Bank."""
 import os
-import re
-
-import google.auth
-from google.auth.transport.requests import AuthorizedSession
 
 
 PROJECT = "aad-analitica-oee"
 
 
-def _session():
-    credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
-    return AuthorizedSession(credentials)
-
-
-def _url(action):
+def _client():
+    import agentplatform
     parent = os.environ.get("ORIBAY_MEMORY_BANK", "").strip()
-    if not re.fullmatch(r"projects/\d+/locations/europe-west1/reasoningEngines/\d+", parent):
+    if not parent.startswith("projects/") or "/reasoningEngines/" not in parent:
         raise RuntimeError("La memoria personal no está configurada.")
-    return f"https://europe-west1-aiplatform.googleapis.com/v1beta1/{parent}/memories:{action}"
+    return agentplatform.Client(project=PROJECT, location="europe-west1"), parent
 
 
 def retrieve(owner, query):
-    response = _session().post(_url("retrieve"), json={
-        "scope": {"user_id": owner.lower()},
-    }, timeout=20)
-    if not response.ok:
-        raise RuntimeError(f"Memory Bank retrieve {response.status_code}: {response.text[:1000]}")
-    page = response.json().get("retrievedMemories", [])
-    facts = [item.get("memory", {}).get("fact", "") for item in page]
-    return [fact[:500] for fact in facts if fact][:8]
+    client, parent = _client()
+    # Scope matching is exact and case-sensitive; normalize the login email.
+    results = client.memory_banks.memories.retrieve(
+        name=parent, scope={"user_id": owner.strip().lower()}
+    ).page
+    facts = [getattr(getattr(item, "memory", None), "fact", "") for item in results]
+    return [str(fact)[:500] for fact in facts if fact][:20]
 
 
 def generate(owner, question, answer):
     question, answer = str(question)[:1200], str(answer)[:2400]
     if not question or not answer:
         return
-    response = _session().post(_url("generate"), json={
-        "scope": {"user_id": owner.lower()},
-        "source": {"directContentsSource": {"events": [
+    client, parent = _client()
+    client.memory_banks.memories.generate(
+        name=parent,
+        scope={"user_id": owner.strip().lower()},
+        direct_contents_source={"events": [
             {"content": {"role": "user", "parts": [{"text": question}]}},
             {"content": {"role": "model", "parts": [{"text": answer}]}}
-        ]}},
-    }, timeout=30)
-    if not response.ok:
-        raise RuntimeError(f"Memory Bank generate {response.status_code}: {response.text[:1000]}")
+        ]},
+    )
+
+
+def remember_name(owner, name):
+    """Store an explicitly confirmed display name as a durable user fact."""
+    client, parent = _client()
+    fact = f"El usuario se llama {name.strip()} y prefiere que le llamen {name.strip().split()[0]}."
+    # This is an explicit memory request, so create the fact directly instead of
+    # relying on probabilistic extraction from a conversation transcript.
+    client.memory_banks.memories.create(
+        name=parent, fact=fact, scope={"user_id": owner.strip().lower()}
+    )

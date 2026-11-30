@@ -1368,6 +1368,20 @@ def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
         route = plan["route"]
         if route == "general":
             memories = []
+            name_match = re.search(
+                r"\bsoy\s+([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ'-]*(?:\s+[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ'-]*){0,3})\s*[,.;:]?\s*(?:guarda|recuerda|memoriza)\b",
+                question, re.IGNORECASE,
+            )
+            if name_match:
+                saved_name = name_match.group(1).strip().title()
+                try:
+                    long_term_memory.remember_name(current_owner(), saved_name)
+                    answer = f"Entendido, {saved_name.split()[0]}. He guardado tu nombre para futuras conversaciones de tu cuenta."
+                    return {"route": "general", "data_agent": "", "plan": plan,
+                            "steps": [{"name": "Memoria personal", "detail": "Nombre guardado para futuras conversaciones", "status": "done"}],
+                            "answer": answer}
+                except Exception:
+                    app.logger.warning("No se pudo guardar el nombre solicitado", exc_info=True)
             try:
                 memories = long_term_memory.retrieve(current_owner(), question)
             except Exception:

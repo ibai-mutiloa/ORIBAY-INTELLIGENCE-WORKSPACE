@@ -1,11 +1,21 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
+import app as app_module
 from app import app, conversation_recent_general_turns
 from router import _fallback, decide, restrict_to_allowed
 
 
 class GeneralAndPreviewTests(unittest.TestCase):
+    def test_explicit_name_request_is_saved_to_account_memory(self):
+        with patch("app.current_owner", return_value="ibai.mutiloa@oribay.com"), \
+             patch("app.long_term_memory.remember_name") as remember:
+            result = app_module.execute_plan(
+                "Bueno soy ibai mutiloa guarda quien soy", {"route": "general"}
+            )
+        remember.assert_called_once_with("ibai.mutiloa@oribay.com", "Ibai Mutiloa")
+        self.assertIn("He guardado tu nombre", result["answer"])
+
     def test_obvious_road_safety_question_never_routes_to_sales(self):
         plan = _fallback("¿Qué recomendaciones de seguridad vial debo seguir al venir al trabajo?")
         self.assertEqual(plan["route"], "general")

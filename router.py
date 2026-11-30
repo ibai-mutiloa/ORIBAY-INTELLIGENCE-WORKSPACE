@@ -386,6 +386,9 @@ def answer_general(question: str, history: list[dict] | None = None, memories: l
         contents=json.dumps({"memoria_personal": memories or [], "historial_general": recent, "pregunta": question[:2000]}, ensure_ascii=False),
         config=types.GenerateContentConfig(
             system_instruction=("Eres el asistente general de Oribay. Responde en español de España, de forma clara y útil. "
+                                "La memoria_personal contiene datos persistentes del usuario autenticado. Úsala entre conversaciones; "
+                                "si incluye su nombre, dirígete a él por ese nombre y nunca afirmes que no lo conoces. "
+                                "Si el usuario pide guardar un dato personal, reconoce la petición y confirma solo después de que se haya guardado. "
                                 "No tienes acceso a datos empresariales, normas internas, documentos, correo ni información en tiempo real en esta ruta. "
                                 "No inventes políticas de Oribay ni afirmes haber consultado fuentes internas o Internet. "
                                 "Si el usuario pide datos corporativos, indica que debe usar el agente correspondiente. "
