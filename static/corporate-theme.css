@@ -143,6 +143,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .attachment-preview-body pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.6 system-ui; color: #344d6d; }
 .attachment-preview-text { margin: 0; padding: 20px; border: 1px solid #e1e8f1; border-radius: 8px; background: #fff; }
 .attachment-preview-actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 13px 20px; border-top: 1px solid #e0e8f1; background: #fff; }
+.table-actions { display: flex; justify-content: flex-end; margin: 7px 0 16px; }
+.table-export,.table-export-link { display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px; border: 1px solid #c9ddf5; border-radius: 7px; background: #f5f9ff; color: #174d99; font: 600 12px system-ui; text-decoration: none; cursor: pointer; }
+.table-export:hover,.table-export-link:hover { background: #eaf3ff; }
+.table-export:disabled { opacity: .65; cursor: progress; }
 @media (max-width: 720px) { .attachment-preview-header { padding: 12px 14px; } .attachment-preview-body { padding: 8px; } .attachment-preview-actions { padding: 10px; } }
 .composer footer.manual-agent-mode > span { display: none; }
 .agent-mention-menu { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }

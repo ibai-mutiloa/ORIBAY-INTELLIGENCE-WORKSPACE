@@ -142,7 +142,7 @@ alert_metric, alert_operator (>|>=|<|<=), alert_threshold (número o null),
 alert_period, alert_frequency, alert_filters, needs_clarification, clarification,
 context_used (boolean), context_reference (texto breve).
 Elige únicamente entre los IDs de available_agents. Usa sus descripciones y ejemplos para reconocer el ámbito. En preguntas de seguimiento breves hereda data_agent del análisis pertinente más reciente. Si cambia el agente, empieza un contexto nuevo; no reutilices preguntas, filtros ni resultados del otro agente. No mezcles datos de agentes distintos. Para PDF y correo, data_question pide al agente elegido
-Usa general para preguntas de conocimiento común, redacción o ayuda cotidiana que no requieran datos corporativos ni una herramienta. Ejemplo: seguridad vial al venir al trabajo. Nunca envíes una pregunta general a ventas por defecto. General no consulta BigQuery y data_agent debe ser vacío. Si la petición requiere una norma interna de Oribay, no la inventes.
+Usa general para preguntas de conocimiento común, redacción o ayuda cotidiana que no requieran datos corporativos ni una herramienta. Ejemplo: seguridad vial al venir al trabajo. Nunca envíes una pregunta general a ventas por defecto. General no consulta BigQuery y data_agent debe ser vacío. Si la petición requiere una norma interna de Oribay, no la inventes. Para una pregunta sin dominio empresarial ni herramienta, elige general.
 los datos estrictamente necesarios. Un mensaje o correo puntual que acompaña un análisis
 (por ejemplo, «resume los últimos 3 meses para AC032 y envíame un mensaje») va por correo,
 nunca por alerta. «Envíame/mándame un mensaje» sin otro destinatario significa preparar
@@ -191,6 +191,8 @@ def _fallback(message: str, history: list | None = None) -> dict:
             data_agent = previous["route"]
     intent = requested_intent(message)
     route = data_agent if intent in (None, "consulta") else intent
+    if not intent and not explicit_domain(message):
+        route, data_agent = "general", ""
     if obvious_general_topic(message):
         route, data_agent = "general", ""
     inherited = followup_agent(message, history)

@@ -203,17 +203,8 @@
       });
       intro.querySelector('.prompts')?.append(button);
     }
-    const generalButton = make('button', '', '✦  Preguntar al asistente general');
-    generalButton.type = 'button';
-    generalButton.addEventListener('click', () => {
-      workspaceInput.value = `${agentMode === 'manual' ? '@general ' : ''}¿Qué recomendaciones de seguridad vial debo seguir al venir al trabajo?`;
-      workspaceInput.focus();
-    });
-    intro.querySelector('.prompts')?.append(generalButton);
     intro.querySelector('.prompts')?.removeAttribute('hidden');
-    if (!accessibleAgents.length) {
-      intro.querySelector('.prompts')?.append(make('p', 'notice', 'Puedes usar el asistente general. Conecta Google para consultar los agentes de datos disponibles para tu cuenta.'));
-    }
+    if (!accessibleAgents.length) intro.querySelector('.prompts')?.append(make('p', 'notice', 'Conecta Google para consultar los agentes de datos disponibles para tu cuenta.'));
     workspaceChat.replaceChildren(intro);
   }
 
@@ -310,7 +301,19 @@
     table.append(body);
     const wrap = make('div', 'data-table-wrap'); wrap.append(table);
     const total = rows.length - 1;
-    if (total <= 30) { appendRows(0, total); host.append(wrap); return; }
+    const exportButton = make('button', 'table-export', 'Exportar a Google Sheets');
+    exportButton.type = 'button';
+    exportButton.addEventListener('click', async () => {
+      exportButton.disabled = true;
+      exportButton.textContent = 'Creando hoja…';
+      try {
+        const result = await sendJson('/api/tables/export-sheets', { table: raw });
+        const link = make('a', 'table-export-link', 'Abrir en Google Sheets ↗');
+        link.href = result.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        exportButton.replaceWith(link);
+      } catch (error) { exportButton.disabled = false; exportButton.textContent = 'Exportar a Google Sheets'; alert(error.message); }
+    });
+    if (total <= 30) { appendRows(0, total); const actions = make('div', 'table-actions'); actions.append(exportButton); host.append(wrap, actions); return; }
     const details = make('details', 'data-table-details');
     details.append(make('summary', '', `Ver tabla de datos · ${total.toLocaleString('es-ES')} filas`), wrap);
     const more = make('button', 'table-more', 'Mostrar 25 filas más');
@@ -325,6 +328,7 @@
     details.addEventListener('toggle', () => { if (details.open && !shown) reveal(); });
     details.append(more);
     host.append(details);
+    const actions = make('div', 'table-actions'); actions.append(exportButton); host.append(actions);
   }
 
   async function renderChart(host, spec) {

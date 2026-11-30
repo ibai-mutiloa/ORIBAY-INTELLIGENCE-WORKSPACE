@@ -892,6 +892,34 @@ def drive_files():
         return jsonify(error="No se pudieron consultar los archivos de Drive."), 502
 
 
+@app.post("/api/tables/export-sheets")
+def export_table_sheets():
+    raw = str((request.get_json(silent=True) or {}).get("table", ""))[:100_000]
+    rows = [[cell.strip().replace("\\_", "_").replace("`", "") for cell in line.strip().strip("|").split("|")]
+            for line in raw.splitlines() if "|" in line]
+    rows = [row for row in rows if row and not all(re.fullmatch(r":?-{2,}:?", cell.replace(" ", "")) for cell in row)]
+    if len(rows) < 2 or len(rows) > 501 or max(map(len, rows), default=0) > 30:
+        return jsonify(error="La tabla no tiene un tamaño compatible para exportarla."), 400
+    width = max(map(len, rows))
+    rows = [row + [""] * (width - len(row)) for row in rows]
+    try:
+        drive = drive_tools.service(current_owner())
+        sheets = build("sheets", "v4", credentials=Credentials(token=drive_tools.user_access_token(current_owner())), cache_discovery=False)
+        title = f"Exportación Oribay · {datetime.now().strftime('%Y-%m-%d %H:%M')}"
+        created = drive.files().create(body={"name": title, "mimeType": "application/vnd.google-apps.spreadsheet"},
+                                       fields="id,name,webViewLink").execute()
+        sheets.spreadsheets().values().update(
+            spreadsheetId=created["id"], range="A1", valueInputOption="USER_ENTERED",
+            body={"values": rows}).execute()
+        return jsonify(id=created["id"], name=created["name"],
+                       url=created.get("webViewLink") or f"https://docs.google.com/spreadsheets/d/{created['id']}/edit")
+    except UserBigQueryAuthError as exc:
+        return jsonify(error=str(exc)), 401
+    except Exception as exc:
+        app.logger.warning("No se pudo exportar tabla a Sheets: %s", type(exc).__name__)
+        return jsonify(error="No se pudo crear la hoja. Comprueba que Google Drive está conectado."), 502
+
+
 @app.get("/api/drive/files/<file_id>/content")
 def drive_file_content(file_id):
     try:
