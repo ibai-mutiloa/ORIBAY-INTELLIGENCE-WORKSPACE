@@ -1,13 +1,19 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
-from app import (app, bounded_conversation_artifacts, conversation_recent_agent_turns, exceeds_requested_top,
+from app import (app, bounded_conversation_artifacts, conversation_recent_agent_turns, cross_agent_reference_missing, exceeds_requested_top,
                  focused_prior_answer, followup_source, memory_evidence, missing_report_evidence,
                  needs_previous_turn, reconcile_top_two_share, save_conversation_result, updated_scope)
 from router import decide, followup_agent, requested_intent, _fallback
 
 
 class ConversationContextTests(unittest.TestCase):
+    def test_cross_agent_reference_requires_explicit_identifier(self):
+        source = {"route": "ventas", "question": "Ventas de pieza 191"}
+        self.assertTrue(cross_agent_reference_missing("Revisa los albaranes de esa pieza", source, "expediciones"))
+        self.assertFalse(cross_agent_reference_missing("Revisa los albaranes de la pieza 191", source, "expediciones"))
+        self.assertFalse(cross_agent_reference_missing("Desglosa esas referencias", source, "ventas"))
+
     def test_independent_sales_question_does_not_inherit_previous_analysis(self):
         self.assertFalse(needs_previous_turn("¿A qué plantas de Saint-Gobain vendemos la pieza 191?"))
         self.assertFalse(needs_previous_turn("Ahora muestra las ventas de la pieza 191"))

@@ -319,6 +319,14 @@ def followup_source(question, turns):
     return None
 
 
+def cross_agent_reference_missing(question, source, target_agent):
+    """A different agent cannot resolve an unnamed entity from another agent's memory."""
+    if not source or source.get("route") == target_agent:
+        return False
+    return not bool(re.search(r"\b(?:AC\d+|RB\d+|PEV-\d+|A-\d+|\d{2,3}(?:-[A-Za-z0-9]+)?)\b",
+                              question, re.IGNORECASE))
+
+
 def updated_scope(source_question, followup_question):
     """Carry explicit refinements forward while leaving presentation actions out of scope."""
     if re.match(r"\s*(?:solo|[uú]nicamente|filtra|limita|quita|excluye|incluye|y\s+en)\b",
@@ -1052,6 +1060,15 @@ def ask():
         allowed = [selected_agent] if selected_agent else (None if requested_intent(clean_question) == "drive" else allowed_data_agents())
         plan = decide(clean_question, history, allowed_agents=allowed, forced_agent=selected_agent)
         source = followup_source(clean_question, history) if needs_previous_turn(clean_question) else None
+        if cross_agent_reference_missing(clean_question, source, plan.get("data_agent")):
+            result = {"route": "clarificacion", "data_agent": "", "plan": {"router_mode": "contexto"},
+                      "steps": [{"name": "Router", "detail": "Falta un identificador al cambiar de agente", "status": "done"}],
+                      "answer": ("Para consultar a otro agente, indica la referencia, pedido o máquina concreta "
+                                 "en la nueva pregunta. Por ejemplo: «Muestra los albaranes de la pieza 191».")}
+            if conversation_ref:
+                save_conversation_result(conversation_ref, question, result, turn_id=turn_id)
+                result["conversation_id"] = conversation_id
+            return jsonify(**result)
         if source and source["route"] == plan.get("data_agent", "ventas"):
             original = source["question"]
             plan["data_question"] = (f"Resuelve la petición actual: {clean_question}. Su referencia es esta consulta anterior: "
