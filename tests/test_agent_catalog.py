@@ -19,6 +19,23 @@ class AgentCatalogTests(unittest.TestCase):
         self.assertEqual(_fallback("Expediciones pendientes de AC032", history)["data_agent"], "expediciones")
         self.assertEqual(_fallback("Desglosa esas expediciones", history)["route"], "expediciones")
 
+    def test_overdue_orders_use_logistics_even_when_gemini_selects_sales(self):
+        question = "Qué pedidos del último mes se encuentran como retrasado?"
+        self.assertEqual(_fallback(question)["route"], "expediciones")
+        history = [{"route": "ventas", "question": "Pedidos en cartera", "answer": "Datos comerciales"}]
+        self.assertEqual(_fallback(question, history)["data_agent"], "expediciones")
+        class FakeClient:
+            class models:
+                @staticmethod
+                def generate_content(**kwargs):
+                    return type("Response", (), {"text": '{"route":"ventas","data_agent":"ventas"}'})()
+        with patch("router.Client", return_value=FakeClient()):
+            plan = decide(question, history, allowed_agents=["ventas", "expediciones"])
+        self.assertEqual((plan["route"], plan["data_agent"]), ("expediciones", "expediciones"))
+
+    def test_commercial_order_question_stays_with_sales(self):
+        self.assertEqual(_fallback("Qué pedidos hemos facturado en noviembre?")["route"], "ventas")
+
     def test_logistics_access_is_not_substituted(self):
         with self.assertRaises(AgentAccessDenied):
             restrict_to_allowed({"route": "expediciones", "data_agent": "expediciones"},

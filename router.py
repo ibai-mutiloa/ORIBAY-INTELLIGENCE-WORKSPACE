@@ -10,7 +10,12 @@ from agent_catalog import CATALOG
 
 ROUTES = set(CATALOG) | {"alerta", "pdf", "correo", "drive", "presentacion"}
 ADHESIVE_TERMS = re.compile(r"adhesiv|\b(?:oee|robot(?:es)?|m[aá]quinas?|rb\d+|balanceo|balanceios|producci[oó]n|rendimiento|paradas|te[oó]ricos?|turnos?|calidad)\b", re.IGNORECASE)
-EXPEDITION_TERMS = re.compile(r"log[ií]stic|expedici[oó]n|carga\s+viva|\b(?:env[ií]os?|albaranes?|transportistas?|entregas?|trazabilidad|tracking|picking|lotes?)\b", re.IGNORECASE)
+EXPEDITION_TERMS = re.compile(
+    r"log[ií]stic|expedici[oó]n|carga\s+viva|"
+    r"\b(?:env[ií]os?|albaranes?|transportistas?|entregas?|trazabilidad|tracking|picking|lotes?|"
+    r"retrasad[oa]s?|urgencias?|muelle)\b|"
+    r"\b(?:fecha|salida)\s+prevista\s+de\s+salida\b|\bfase\s+operativa\b",
+    re.IGNORECASE)
 FOLLOWUP_TERMS = re.compile(r"\b(?:que\s+(?:has|hab[ií]as|hemos)\s+(?:considerado|usado|visto|analizado)|"
                             r"(?:referencias?|piezas?|datos|resultados?)\s+(?:que\s+)?(?:has|hemos)\s+(?:considerado|visto|usado)|"
                             r"desglos[ae]\s+(?:es[aeo]s?|aquellos|las\s+(?:referencias?|piezas?)\s+que\s+(?:has|hemos))|"
@@ -157,7 +162,7 @@ No afirmes que hayas consultado datos ni ejecutado herramientas."""
 
 def _fallback(message: str, history: list | None = None) -> dict:
     lower = message.lower()
-    data_agent = ("expediciones" if EXPEDITION_TERMS.search(lower) else
+    data_agent = ("expediciones" if EXPEDITION_TERMS.search(lower) and not SALES_METRICS.search(lower) else
                   "adhesiva" if ADHESIVE_TERMS.search(lower) else "ventas")
     if data_agent == "ventas" and (FOLLOWUP_TERMS.search(message) or CONTEXT_REFERENCE.search(message)):
         previous = next((item for item in reversed(history or []) if isinstance(item, dict) and item.get("route") in CATALOG), None)
