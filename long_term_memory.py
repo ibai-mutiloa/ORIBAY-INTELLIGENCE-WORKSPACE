@@ -24,9 +24,9 @@ def _url(action):
 def retrieve(owner, query):
     response = _session().post(_url("retrieve"), json={
         "scope": {"user_id": owner.lower()},
-        "retrievalParams": {"simpleRetrievalParams": {"pageSize": 8}},
     }, timeout=20)
-    response.raise_for_status()
+    if not response.ok:
+        raise RuntimeError(f"Memory Bank retrieve {response.status_code}: {response.text[:1000]}")
     page = response.json().get("retrievedMemories", [])
     facts = [item.get("memory", {}).get("fact", "") for item in page]
     return [fact[:500] for fact in facts if fact][:8]
@@ -43,4 +43,5 @@ def generate(owner, question, answer):
             {"content": {"role": "model", "parts": [{"text": answer}]}}
         ]}},
     }, timeout=30)
-    response.raise_for_status()
+    if not response.ok:
+        raise RuntimeError(f"Memory Bank generate {response.status_code}: {response.text[:1000]}")
