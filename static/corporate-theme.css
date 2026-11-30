@@ -117,6 +117,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .composer form button.agent-mode-button { border: 1px solid #b7c9e5; border-radius: 7px; background: #fff; color: #07357a; padding: 6px 10px; cursor: pointer; font-size: 12px; line-height: 1.2; white-space: nowrap; }
 .composer form button.agent-mode-button:hover, .composer form button.agent-mode-button[aria-pressed="true"] { background: #e7efff; color: #07357a; border-color: #1754ab; }
+.composer form button.attach-button { border: 1px solid #b7c9e5; border-radius: 7px; background: #fff; color: #07357a; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+.composer .file-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; max-width: 100%; margin: 4px 0 9px; padding: 7px 10px; border: 1px solid #cbdcf3; border-radius: 8px; background: #f3f8ff; color: #244d84; font-size: 12px; }
+.composer .file-chip[hidden] { display: none; }
+.composer .file-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer form .file-chip button { border: 0; background: transparent; color: #244d84; padding: 0 4px; font-size: 18px; }
+.attachment-link { display: block; margin-top: 8px; color: #174d99; font-size: 12px; text-decoration: underline; overflow-wrap: anywhere; }
 .composer footer.manual-agent-mode > span { display: none; }
 .agent-mention-menu { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .agent-mention-menu[hidden] { display: none; }

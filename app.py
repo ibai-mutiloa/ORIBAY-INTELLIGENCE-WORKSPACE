@@ -29,7 +29,7 @@ from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.units import mm
 from email.message import EmailMessage
 from googleapiclient.discovery import build
-from router import (decide, draft_business_email, draft_pdf_analysis, answer_from_drive,
+from router import (decide, draft_business_email, draft_pdf_analysis, answer_from_drive, answer_from_attachment,
                     summarize_conversation, FOLLOWUP_TERMS, requested_intent, restrict_to_allowed,
                     semantic_clarification, AgentAccessDenied)
 from user_data_auth import (UserBigQueryAuthError, begin_oauth, disconnect_oauth,
@@ -39,6 +39,7 @@ import drive_tools
 from presentations import create_presentation
 from agent_catalog import CATALOG
 from agent_mentions import select_agent
+from attachment_tools import extract_text, safe_name, EXTENSIONS, MAX_BYTES
 
 app = Flask(__name__)
 PROJECT = "aad-analitica-oee"
@@ -1013,6 +1014,46 @@ def conversation_create():
     return jsonify(id=conversation_id, title="Nueva conversación", updated_at=now), 201
 
 
+@app.post("/api/conversations/<conversation_id>/attachments")
+def attachment_upload(conversation_id):
+    ref, _ = owned_conversation(conversation_id)
+    if ref is None:
+        return jsonify(error="No se encontró esta conversación."), 404
+    uploaded = request.files.get("file")
+    if not uploaded:
+        return jsonify(error="Selecciona un archivo."), 400
+    name = safe_name(uploaded.filename)
+    if not name or os.path.splitext(name)[1].lower() not in EXTENSIONS:
+        return jsonify(error="Adjunta un PDF, Word, Excel, CSV o texto."), 400
+    content = uploaded.stream.read(MAX_BYTES + 1)
+    try:
+        text = extract_text(name, content)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    attachment_id = str(uuid.uuid4())
+    path = f"chat-attachments/{current_owner()}/{conversation_id}/{attachment_id}"
+    storage.Client(project=PROJECT).bucket(LIBRARY_BUCKET).blob(path).upload_from_string(
+        content, content_type=EXTENSIONS[os.path.splitext(name)[1].lower()])
+    ref.collection("attachments").document(attachment_id).set({
+        "name": name, "owner": current_owner(), "text": text, "path": path,
+        "size": len(content), "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return jsonify(id=attachment_id, name=name, size=len(content)), 201
+
+
+@app.get("/api/conversations/<conversation_id>/attachments/<attachment_id>")
+def attachment_download(conversation_id, attachment_id):
+    ref, _ = owned_conversation(conversation_id)
+    if ref is None:
+        return jsonify(error="No se encontró esta conversación."), 404
+    snapshot = ref.collection("attachments").document(attachment_id).get()
+    if not snapshot.exists:
+        return jsonify(error="No se encontró este archivo."), 404
+    item = snapshot.to_dict()
+    content = storage.Client(project=PROJECT).bucket(LIBRARY_BUCKET).blob(item["path"]).download_as_bytes()
+    return send_file(io.BytesIO(content), as_attachment=True, download_name=item["name"])
+
+
 @app.get("/api/conversations/<conversation_id>")
 def conversation_get(conversation_id):
     ref, conversation = owned_conversation(conversation_id)
@@ -1028,6 +1069,8 @@ def conversation_get(conversation_id):
             email_snapshot, email_library_id = {}, ""
         messages.append({"kind": message.get("kind"), "created_at": message.get("created_at"),
                          "question": message.get("question", ""), "answer": message.get("answer", ""),
+                         "attachment_id": message.get("attachment_id", ""),
+                         "attachment_name": message.get("attachment_name", ""),
                          "route": message.get("route", ""), "data_agent": message.get("data_agent", ""),
                          "title": message.get("title", ""),
                          "library_id": message.get("library_id", ""),
@@ -1057,6 +1100,11 @@ def conversation_delete(conversation_id):
             batch = client.batch()
     if count % 400:
         batch.commit()
+    for attachment in ref.collection("attachments").stream():
+        path = attachment.to_dict().get("path")
+        if path:
+            storage.Client(project=PROJECT).bucket(LIBRARY_BUCKET).blob(path).delete()
+        attachment.reference.delete()
     ref.delete()
     return jsonify(deleted=True)
 
@@ -1077,17 +1125,59 @@ def ask():
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
     conversation_id = str(payload.get("conversation_id", "")).strip()
+    attachment_id = str(payload.get("attachment_id", "")).strip()
     conversation_ref = None
+    attachment = None
     turn_id = str(uuid.uuid4())
     conversation_history = []
     if conversation_id:
         conversation_ref, conversation = owned_conversation(conversation_id)
         if conversation_ref is None:
             return jsonify(error="No se encontró esta conversación."), 404
-        conversation_message(conversation_ref, "user", question=question[:2000], turn_id=turn_id)
+        if not attachment_id and (re.search(r"\b(?:archivo|adjunto|documento|excel|hoja|csv|ese pdf|este pdf)\b", clean_question, re.IGNORECASE)
+                                  or needs_previous_turn(clean_question)):
+            recent = conversation_ref.collection("messages").order_by(
+                "created_at", direction=firestore.Query.DESCENDING).limit(20).stream()
+            for item in recent:
+                message = item.to_dict() or {}
+                if message.get("kind") == "user":
+                    attachment_id = message.get("attachment_id", "")
+                    break
+        if attachment_id:
+            snapshot = conversation_ref.collection("attachments").document(attachment_id).get()
+            if not snapshot.exists:
+                return jsonify(error="El archivo no pertenece a esta conversación."), 404
+            attachment = snapshot.to_dict()
+        conversation_message(conversation_ref, "user", question=question[:2000], turn_id=turn_id,
+                             attachment_id=attachment_id if attachment else "",
+                             attachment_name=attachment["name"] if attachment else "")
         if conversation.get("title") == "Nueva conversación":
             conversation_ref.update({"title": question[:72], "updated_at": datetime.now(timezone.utc).isoformat()})
+    elif attachment_id:
+        return jsonify(error="Crea una conversación antes de adjuntar el archivo."), 400
     try:
+        if attachment:
+            agent = selected_agent
+            if not agent and re.search(r"\b(?:bigquery|datos actuales|datos corporativos|ventas oribay|aplicaci[oó]n adhesiva|agente de (?:ventas|producci[oó]n|expediciones)|con (?:la )?(?:facturaci[oó]n|ventas|oee|pedidos|expediciones))\b", clean_question, re.IGNORECASE):
+                plan = decide(clean_question, allowed_agents=allowed_data_agents())
+                agent = plan.get("data_agent") if plan.get("data_agent") in CATALOG else None
+            agent_result = None
+            steps = [{"name": "Archivo", "detail": f"Leí {attachment['name']}", "status": "done"}]
+            if agent:
+                if agent not in allowed_data_agents():
+                    raise AgentAccessDenied("No tienes acceso a este agente de datos.")
+                agent_result = query_agent(clean_question, display_question=question, agent=agent)
+                steps.append({"name": CATALOG[agent]["name"], "detail": "Consulté los datos autorizados", "status": "done"})
+            answer = answer_from_attachment(clean_question, attachment["name"], attachment["text"],
+                                            CATALOG[agent]["name"] if agent else "",
+                                            memory_evidence(agent_result) if agent_result else "")
+            result = {"route": "archivo", "data_agent": agent or "", "plan": {"router_mode": "archivo adjunto"},
+                      "steps": steps, "answer": answer, "sources": [{"name": attachment["name"], "kind": "Archivo"}]}
+            if agent_result:
+                result.update({key: agent_result.get(key, []) for key in ("tables", "charts", "sql")})
+            save_conversation_result(conversation_ref, question, result, turn_id=turn_id)
+            result["conversation_id"] = conversation_id
+            return jsonify(**result)
         issue = semantic_clarification(clean_question)
         if issue:
             result = {"route": "clarificacion", "data_agent": "", "plan": {"router_mode": "alcance"},

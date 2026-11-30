@@ -9,6 +9,7 @@
   const backdrop = document.querySelector('#sidebar-backdrop');
   let activeId = null;
   let activeTitle = '';
+  let pendingFile = null;
   const summarizedIds = new Set();
   const summariesInFlight = new Set();
   let accessibleAgents = [];
@@ -22,6 +23,33 @@
   mentionMenu.className = 'agent-mention-menu';
   mentionMenu.hidden = true;
   const composerFooter = document.querySelector('.composer footer');
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = '.pdf,.docx,.xlsx,.csv,.txt';
+  fileInput.hidden = true;
+  const attachButton = make('button', 'attach-button', '＋ Archivo');
+  attachButton.type = 'button';
+  attachButton.title = 'Adjuntar PDF, Word, Excel, CSV o texto (máximo 10 MB)';
+  const fileChip = make('div', 'file-chip');
+  fileChip.hidden = true;
+  attachButton.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    pendingFile = fileInput.files?.[0] || null;
+    fileChip.replaceChildren();
+    if (pendingFile) {
+      fileChip.append(make('span', '', `📎 ${pendingFile.name}`));
+      const remove = make('button', '', '×');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', 'Quitar archivo adjunto');
+      remove.addEventListener('click', () => { pendingFile = null; fileInput.value = ''; fileChip.hidden = true; workspaceInput.required = true; });
+      fileChip.append(remove);
+      fileChip.hidden = false;
+      workspaceInput.required = false;
+      workspaceInput.focus();
+    }
+  });
+  composerFooter?.before(fileInput, fileChip);
+  composerFooter?.prepend(attachButton);
   composerFooter?.before(mentionMenu);
   composerFooter?.prepend(modeButton);
   function renderAgentMode() {
@@ -287,6 +315,10 @@
 
   function startNewChat() {
     void summarizeOnLeave();
+    pendingFile = null;
+    fileInput.value = '';
+    fileChip.hidden = true;
+    workspaceInput.required = true;
     activeId = null;
     activeTitle = '';
     titleElement.textContent = 'Nuevo chat';
@@ -398,6 +430,10 @@
   async function openConversation(id) {
     try {
       if (activeId && activeId !== id) void summarizeOnLeave();
+      pendingFile = null;
+      fileInput.value = '';
+      fileChip.hidden = true;
+      workspaceInput.required = true;
       const data = await api(`/api/conversations/${encodeURIComponent(id)}`);
       activeId = data.id;
       activeTitle = data.title || 'Nuevo chat';
@@ -407,7 +443,13 @@
       for (const message of data.messages || []) {
         if (message.kind === 'user') {
           previousQuestion = message.question || '';
-          workspaceChat.append(make('div', 'msg user', previousQuestion));
+          const bubble = make('div', 'msg user', previousQuestion);
+          if (message.attachment_id) {
+            const link = make('a', 'attachment-link', `📎 ${message.attachment_name}`);
+            link.href = `/api/conversations/${encodeURIComponent(id)}/attachments/${encodeURIComponent(message.attachment_id)}`;
+            bubble.append(link);
+          }
+          workspaceChat.append(bubble);
         } else {
           workspaceChat.append(makeAssistantCard(message));
           previousQuestion = '';
@@ -427,9 +469,9 @@
 
   workspaceForm.onsubmit = async event => {
     event.preventDefault();
-    const question = workspaceInput.value.trim();
+    const question = workspaceInput.value.trim() || (pendingFile ? 'Resume este archivo' : '');
     if (!question) return;
-    if (agentMode === 'manual' && !/^@[a-z][a-z0-9_-]+(?:\s|$)/i.test(question)) {
+    if (agentMode === 'manual' && !pendingFile && !/^@[a-z][a-z0-9_-]+(?:\s|$)/i.test(question)) {
       workspaceInput.focus();
       workspaceInput.setCustomValidity('Elige un agente con @ antes de enviar.');
       workspaceInput.reportValidity();
@@ -437,7 +479,10 @@
     }
     workspaceInput.setCustomValidity('');
     document.querySelector('#intro')?.remove();
-    workspaceChat.append(make('div', 'msg user', question));
+    const selectedFile = pendingFile;
+    const userBubble = make('div', 'msg user', question);
+    if (selectedFile) userBubble.append(make('span', 'attachment-link', `📎 ${selectedFile.name}`));
+    workspaceChat.append(userBubble);
     workspaceInput.value = '';
     workspaceSend.disabled = true;
     const card = make('article', 'msg bot');
@@ -453,10 +498,26 @@
         activeTitle = question.slice(0, 72);
         titleElement.textContent = activeTitle;
       }
+      let attachmentId = '';
+      if (selectedFile) {
+        if (selectedFile.size > 10 * 1024 * 1024) throw Error('El archivo no puede superar 10 MB.');
+        setStage(router, 'running', `Leyendo ${selectedFile.name}…`);
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        const uploaded = await fetch(`/api/conversations/${encodeURIComponent(activeId)}/attachments`, { method: 'POST', body: formData });
+        const uploadResult = await uploaded.json();
+        if (!uploaded.ok) throw Error(uploadResult.error || 'No se pudo adjuntar el archivo.');
+        attachmentId = uploadResult.id;
+        const link = make('a', 'attachment-link', `📎 ${uploadResult.name}`);
+        link.href = `/api/conversations/${encodeURIComponent(activeId)}/attachments/${encodeURIComponent(attachmentId)}`;
+        userBubble.querySelector('.attachment-link')?.replaceWith(link);
+      }
       await refreshHistory();
-      const data = await sendJson('/api/ask', { question, conversation_id: activeId, agent_mode: agentMode });
+      const data = await sendJson('/api/ask', { question, conversation_id: activeId,
+        agent_mode: selectedFile && !/^@/i.test(question) ? 'auto' : agentMode, attachment_id: attachmentId });
+      if (selectedFile) { pendingFile = null; fileInput.value = ''; fileChip.hidden = true; workspaceInput.required = true; }
       run.replaceChildren();
-      const stepIcons = { Router: '✦', Regla: '◷', 'Ventas Oribay': '▥', 'Aplicación Adhesiva': '▥', 'Logística - Expediciones': '⇢', PDF: '▤', 'Google Slides': serviceIcon('drive'), Gmail: serviceIcon('gmail'), Drive: serviceIcon('drive') };
+      const stepIcons = { Router: '✦', Archivo: '📎', Regla: '◷', 'Ventas Oribay': '▥', 'Aplicación Adhesiva': '▥', 'Logística - Expediciones': '⇢', PDF: '▤', 'Google Slides': serviceIcon('drive'), Gmail: serviceIcon('gmail'), Drive: serviceIcon('drive') };
       const completedSteps = data.steps?.length ? data.steps : [{ name: 'Router', detail: `Ruta elegida: ${data.route}`, status: 'done' }];
       completedSteps.forEach((item, index) => {
         const row = stage(run, stepIcons[item.name] || '✦', item.name, item.detail || 'Paso completado', item.status === 'error' ? 'error' : 'done');
@@ -494,6 +555,7 @@
       }
       await refreshHistory();
     } catch (error) {
+      if (selectedFile) workspaceInput.value = question;
       setStage(router, 'error', 'No se pudo completar la solicitud');
       card.append(make('p', 'notice', error.message));
       await refreshHistory();
