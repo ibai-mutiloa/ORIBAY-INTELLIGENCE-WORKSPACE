@@ -965,6 +965,8 @@ def conversation_summary(conversation_id):
     ref, conversation = owned_conversation(conversation_id)
     if ref is None:
         return jsonify(error="No se encontró esta conversación."), 404
+    if conversation.get("summary"):
+        return jsonify(summary=conversation["summary"])
     messages = [snapshot.to_dict() for snapshot in ref.collection("messages").order_by("created_at").stream()]
     turns, question = [], ""
     for message in messages:
@@ -977,8 +979,27 @@ def conversation_summary(conversation_id):
     if not turns:
         return jsonify(summary=conversation.get("summary", ""))
     summary = summarize_conversation(turns)
-    ref.update({"summary": summary, "title": summary})
-    return jsonify(summary=summary)
+    if not summary:
+        return jsonify(summary="")
+    transaction = firestore.Client(project=PROJECT).transaction()
+
+    @firestore.transactional
+    def save_once(tx):
+        latest = ref.get(transaction=tx)
+        if not latest.exists:
+            return None
+        current = latest.to_dict()
+        if current.get("owner") != current_owner() or current.get("deleted"):
+            return None
+        if current.get("summary"):
+            return current["summary"]
+        tx.update(ref, {"summary": summary, "title": summary})
+        return summary
+
+    saved = save_once(transaction)
+    if saved is None:
+        return jsonify(error="No se encontró esta conversación."), 404
+    return jsonify(summary=saved)
 
 
 @app.post("/api/conversations")

@@ -9,6 +9,8 @@
   const backdrop = document.querySelector('#sidebar-backdrop');
   let activeId = null;
   let activeTitle = '';
+  const summarizedIds = new Set();
+  const summariesInFlight = new Set();
   let accessibleAgents = [];
   let agentCatalog = [];
   let agentMode = localStorage.getItem('oribay-agent-mode') === 'manual' ? 'manual' : 'auto';
@@ -136,10 +138,14 @@
   async function summarizeOnLeave() {
     if (!activeId) return;
     const id = activeId;
+    if (summarizedIds.has(id) || summariesInFlight.has(id)) return;
+    summariesInFlight.add(id);
     try {
-      await api(`/api/conversations/${encodeURIComponent(id)}/summary`, { method: 'POST', body: '{}' });
+      const result = await api(`/api/conversations/${encodeURIComponent(id)}/summary`, { method: 'POST', body: '{}' });
+      if (result.summary) summarizedIds.add(id);
       await refreshHistory();
     } catch { /* A failed synopsis must not interrupt navigation. */ }
+    finally { summariesInFlight.delete(id); }
   }
 
   function dateLabel(value) {
@@ -246,6 +252,7 @@
         return;
       }
       for (const item of data.items) {
+        if (item.summary) summarizedIds.add(item.id);
         const row = make('div', 'conversation-row' + (item.id === activeId ? ' active' : ''));
         const open = make('button', 'conversation-open');
         open.type = 'button';
