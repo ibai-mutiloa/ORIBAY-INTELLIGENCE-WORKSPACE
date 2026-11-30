@@ -27,9 +27,10 @@ def evaluate(live=False, case_id=None):
             actual = {"route": plan["route"], "agent": plan["data_agent"]}
             passed = not case.get("denied") and all(actual[key] == case[key] for key in ("route", "agent"))
             if "context" in case:
-                actual["context"] = bool(followup_source(case["question"], case.get("history") or []))
+                source = followup_source(case["question"], case.get("history") or [])
+                actual["context"] = bool(source and source.get("route") == plan["data_agent"])
                 passed = passed and actual["context"] == case["context"]
-            if live and plan.get("router_mode") != "Gemini":
+            if live and plan.get("router_mode") not in ("Gemini", "Gemini + reglas"):
                 actual["router_mode"] = plan.get("router_mode")
                 passed = False
         except AgentAccessDenied:

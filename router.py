@@ -13,7 +13,8 @@ ADHESIVE_TERMS = re.compile(r"adhesiv|\b(?:oee|robot(?:es)?|m[aá]quinas?|rb\d+|
 EXPEDITION_TERMS = re.compile(
     r"log[ií]stic|expedici[oó]n|carga\s+viva|"
     r"\b(?:env[ií]os?|albaranes?|transportistas?|entregas?|trazabilidad|tracking|picking|lotes?|"
-    r"retrasad[oa]s?|urgencias?|muelle)\b|"
+    r"retrasad[oa]s?|urgencias?|muelle|stock|inventario|cuarentena)\b|"
+    r"\bpedidos?\b.{0,60}\bvencid[oa]s?\b|\bvencid[oa]s?\b.{0,60}\bpedidos?\b|"
     r"\b(?:fecha|salida)\s+prevista\s+de\s+salida\b|\bfase\s+operativa\b",
     re.IGNORECASE)
 FOLLOWUP_TERMS = re.compile(r"\b(?:que\s+(?:has|hab[ií]as|hemos)\s+(?:considerado|usado|visto|analizado)|"
@@ -219,6 +220,7 @@ def decide(message: str, history: list | None = None, allowed_agents: list | Non
             config=types.GenerateContentConfig(system_instruction=SYSTEM, response_mime_type="application/json", temperature=0),
         )
         result = json.loads(response.text)
+        repaired_route = False
         if result.get("route") == "consulta":
             result["route"] = result.get("data_agent")
         if result.get("route") not in ROUTES:
@@ -227,6 +229,10 @@ def decide(message: str, history: list | None = None, allowed_agents: list | Non
                 result["route"] = intent
             elif result.get("data_agent") in CATALOG:
                 result["route"] = result["data_agent"]
+            elif explicit_domain(message):
+                result["route"] = explicit_domain(message)
+                result["data_agent"] = result["route"]
+                repaired_route = True
             else:
                 raise ValueError("Ruta desconocida")
         intent = requested_intent(message)
@@ -269,7 +275,7 @@ def decide(message: str, history: list | None = None, allowed_agents: list | Non
             if "sin portes" in lower_previous and "portes" not in lower_current and not any("portes" in str(x).lower() for x in filters):
                 filters.append("sin portes")
             result["alert_filters"] = filters
-        result["router_mode"] = "Gemini"
+        result["router_mode"] = "Gemini + reglas" if repaired_route else "Gemini"
         if forced_agent:
             result["data_agent"] = forced_agent
             if result["route"] in CATALOG:

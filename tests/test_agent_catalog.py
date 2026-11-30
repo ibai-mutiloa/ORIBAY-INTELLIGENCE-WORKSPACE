@@ -33,6 +33,17 @@ class AgentCatalogTests(unittest.TestCase):
             plan = decide(question, history, allowed_agents=["ventas", "expediciones"])
         self.assertEqual((plan["route"], plan["data_agent"]), ("expediciones", "expediciones"))
 
+    def test_unknown_gemini_route_uses_explicit_domain(self):
+        class FakeClient:
+            class models:
+                @staticmethod
+                def generate_content(**kwargs):
+                    return type("Response", (), {"text": '{"route":"consulta_logistica"}'})()
+        with patch("router.Client", return_value=FakeClient()):
+            plan = decide("Qué material está en cuarentena?", allowed_agents=["ventas", "expediciones"])
+        self.assertEqual((plan["route"], plan["data_agent"], plan["router_mode"]),
+                         ("expediciones", "expediciones", "Gemini + reglas"))
+
     def test_commercial_order_question_stays_with_sales(self):
         self.assertEqual(_fallback("Qué pedidos hemos facturado en noviembre?")["route"], "ventas")
 

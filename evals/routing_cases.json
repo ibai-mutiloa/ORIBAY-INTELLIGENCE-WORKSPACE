@@ -25,5 +25,22 @@
   {"id":"ventas_mismo_top_grafico","question":"Haz un gráfico visual","history":[{"route":"ventas","question":"Top 5 de piezas vendidas en 2026","answer":"Cinco piezas"}],"allowed":["ventas","adhesiva"],"route":"ventas","agent":"ventas","context":true},
   {"id":"ventas_cambio_ano","question":"Y en 2025?","history":[{"route":"ventas","question":"Ventas de pieza 191 en 2026","answer":"Datos"}],"allowed":["ventas","adhesiva"],"route":"ventas","agent":"ventas","context":true},
   {"id":"adhesiva_cambio_ano","question":"Y en 2025?","history":[{"route":"adhesiva","question":"OEE de RB4 en 2026","answer":"Datos"}],"allowed":["ventas","adhesiva"],"route":"adhesiva","agent":"adhesiva","context":true},
-  {"id":"ventas_pdf_referencial","question":"Prepara un PDF de ese resultado","history":[{"route":"ventas","question":"Ventas de pieza 191","answer":"Datos"}],"allowed":["ventas","adhesiva"],"route":"pdf","agent":"ventas","context":true}
+  {"id":"ventas_pdf_referencial","question":"Prepara un PDF de ese resultado","history":[{"route":"ventas","question":"Ventas de pieza 191","answer":"Datos"}],"allowed":["ventas","adhesiva"],"route":"pdf","agent":"ventas","context":true},
+  {"id":"ventas_pedidos_cartera","question":"¿Qué pedidos de la pieza 24 están en cartera viva?","allowed":["ventas","adhesiva","expediciones"],"route":"ventas","agent":"ventas"},
+  {"id":"ventas_pedidos_facturados","question":"¿Qué pedidos hemos facturado en noviembre?","allowed":["ventas","adhesiva","expediciones"],"route":"ventas","agent":"ventas"},
+  {"id":"ventas_clientes","question":"¿Cuánto hemos vendido al cliente 75?","allowed":["ventas","adhesiva","expediciones"],"route":"ventas","agent":"ventas"},
+  {"id":"adhesiva_rendimiento","question":"¿Qué rendimiento tuvo RB4 ayer?","allowed":["ventas","adhesiva","expediciones"],"route":"adhesiva","agent":"adhesiva"},
+  {"id":"expediciones_retrasados","question":"¿Qué pedidos del último mes se encuentran como retrasado?","allowed":["ventas","adhesiva","expediciones"],"route":"expediciones","agent":"expediciones"},
+  {"id":"expediciones_vencidos","question":"¿Cuáles son los pedidos vencidos sin gestionar?","allowed":["ventas","adhesiva","expediciones"],"route":"expediciones","agent":"expediciones"},
+  {"id":"expediciones_picking","question":"¿Cuántos pedidos están en picking hoy?","allowed":["ventas","adhesiva","expediciones"],"route":"expediciones","agent":"expediciones"},
+  {"id":"expediciones_albaranes","question":"¿Qué albaranes siguen en muelle sin salir?","allowed":["ventas","adhesiva","expediciones"],"route":"expediciones","agent":"expediciones"},
+  {"id":"expediciones_stock","question":"¿Cuál es el stock físico aprobado y el stock comprometido?","allowed":["ventas","adhesiva","expediciones"],"route":"expediciones","agent":"expediciones"},
+  {"id":"expediciones_cuarentena","question":"¿Qué material está en cuarentena?","allowed":["ventas","adhesiva","expediciones"],"route":"expediciones","agent":"expediciones"},
+  {"id":"expediciones_lotes","question":"¿Qué lotes se enviaron a 106-VFX?","allowed":["ventas","adhesiva","expediciones"],"route":"expediciones","agent":"expediciones"},
+  {"id":"expediciones_pdf","question":"Prepara un PDF de los pedidos retrasados de noviembre","allowed":["ventas","adhesiva","expediciones"],"route":"pdf","agent":"expediciones"},
+  {"id":"expediciones_correo","question":"Redacta un correo sobre los albaranes pendientes","allowed":["ventas","adhesiva","expediciones"],"route":"correo","agent":"expediciones"},
+  {"id":"expediciones_seguimiento","question":"Desglosa esos pedidos por fase operativa","history":[{"route":"expediciones","question":"Pedidos retrasados de noviembre","answer":"24 pedidos"}],"allowed":["ventas","adhesiva","expediciones"],"route":"expediciones","agent":"expediciones","context":true},
+  {"id":"expediciones_a_ventas","question":"Volvamos a ventas: ¿cuánto facturó la pieza 191?","history":[{"route":"expediciones","question":"Pedidos retrasados","answer":"24 pedidos"}],"allowed":["ventas","adhesiva","expediciones"],"route":"ventas","agent":"ventas","context":false},
+  {"id":"ventas_a_expediciones","question":"Ahora revisa los albaranes de esa pieza","history":[{"route":"ventas","question":"Ventas de pieza 191","answer":"Datos"}],"allowed":["ventas","adhesiva","expediciones"],"route":"expediciones","agent":"expediciones","context":false},
+  {"id":"sin_acceso_expediciones","question":"¿Qué pedidos están en picking?","allowed":["ventas","adhesiva"],"denied":true}
 ]
