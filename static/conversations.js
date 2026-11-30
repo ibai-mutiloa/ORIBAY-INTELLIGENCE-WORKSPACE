@@ -184,7 +184,8 @@
     indexes.forEach(index => { const cell = document.createElement('th'); cell.textContent = displayLabel(headers[index]); headRow.append(cell); });
     head.append(headRow); table.append(head);
     const body = document.createElement('tbody');
-    for (const row of rows.slice(1)) {
+    function appendRows(start, count) {
+    for (const row of rows.slice(start + 1, start + 1 + count)) {
       const tr = document.createElement('tr');
       indexes.forEach(index => {
         const td = document.createElement('td');
@@ -207,8 +208,25 @@
       });
       body.append(tr);
     }
+    }
     table.append(body);
-    const wrap = make('div', 'data-table-wrap'); wrap.append(table); host.append(wrap);
+    const wrap = make('div', 'data-table-wrap'); wrap.append(table);
+    const total = rows.length - 1;
+    if (total <= 30) { appendRows(0, total); host.append(wrap); return; }
+    const details = make('details', 'data-table-details');
+    details.append(make('summary', '', `Ver tabla de datos · ${total.toLocaleString('es-ES')} filas`), wrap);
+    const more = make('button', 'table-more', 'Mostrar 25 filas más');
+    more.type = 'button';
+    let shown = 0;
+    function reveal() {
+      appendRows(shown, 25);
+      shown = Math.min(total, shown + 25);
+      more.hidden = shown >= total;
+    }
+    more.addEventListener('click', reveal);
+    details.addEventListener('toggle', () => { if (details.open && !shown) reveal(); });
+    details.append(more);
+    host.append(details);
   }
 
   async function renderChart(host, spec) {

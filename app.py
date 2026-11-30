@@ -425,6 +425,30 @@ def reconcile_top_two_share(answer, tables):
     return answer
 
 
+def reconcile_logistics_summary(answer, tables):
+    """Correct a contradicted share and avoid calling a partial result complete."""
+    answer = str(answer or "")
+    total = re.search(r"\b(\d{1,3}(?:\.\d{3})+|\d+)\s+unidades\b", answer, re.IGNORECASE)
+    claim = re.search(r"m[aá]s\s+del\s+(\d+(?:[.,]\d+)?)\s*%\s+de\s+las\s+unidades\s+totales\s+"
+                      r"\((\d{1,3}(?:\.\d{3})+|\d+)\s+unidades\)", answer, re.IGNORECASE)
+    if total and claim:
+        whole = int(total.group(1).replace(".", ""))
+        part = int(claim.group(2).replace(".", ""))
+        threshold = float(claim.group(1).replace(",", "."))
+        if whole > 0 and 0 <= part <= whole and 100 * part / whole <= threshold:
+            percentage = f"{100 * part / whole:.1f}".replace(".", ",")
+            answer = answer[:claim.start()] + f"el {percentage} % de las unidades totales ({claim.group(2)} unidades)" + answer[claim.end():]
+    if re.search(r"listado completo", answer, re.IGNORECASE):
+        claimed = re.search(r"\b(\d{1,3}(?:\.\d{3})+|\d+)\s+referencias\b", answer, re.IGNORECASE)
+        if claimed and tables:
+            expected = int(claimed.group(1).replace(".", ""))
+            available = max((sum(1 for line in str(table).splitlines() if line.strip().startswith("|")
+                              and not re.match(r"\s*\|?\s*:?-{2,}", line)) - 1 for table in tables), default=0)
+            if available < expected:
+                answer = re.sub(r"\bel listado completo\b", "una muestra de resultados disponibles", answer, flags=re.IGNORECASE)
+    return answer
+
+
 def conversation_sales_context(conversation_ref, agent="ventas", max_turns=1, question=""):
     """Pass only current-agent turns to the Conversational Analytics agent."""
     turns = conversation_recent_agent_turns(conversation_ref, max_turns=max_turns)
@@ -1236,6 +1260,8 @@ def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
                 raise ValueError("El agente amplió el ranking solicitado. No mostraré un top distinto al pedido.")
         if route == "ventas":
             data["answer"] = reconcile_top_two_share(data.get("answer", ""), data.get("tables", []))
+        if data_agent == "expediciones":
+            data["answer"] = reconcile_logistics_summary(data.get("answer", ""), data.get("tables", []))
         if route in ("pdf", "presentacion") and missing_report_evidence(data):
             raise ValueError("El agente no ha devuelto datos suficientes para crear el documento. "
                              "Indica el alcance y periodo o vuelve a consultar.")

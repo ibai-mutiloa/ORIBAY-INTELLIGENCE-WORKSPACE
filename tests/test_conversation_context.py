@@ -3,11 +3,24 @@ from unittest.mock import MagicMock, patch
 
 from app import (app, bounded_conversation_artifacts, conversation_recent_agent_turns, cross_agent_reference_missing, exceeds_requested_top,
                  focused_prior_answer, followup_source, memory_evidence, missing_report_evidence,
-                 needs_previous_turn, reconcile_top_two_share, save_conversation_result, updated_scope)
+                 needs_previous_turn, reconcile_logistics_summary, reconcile_top_two_share,
+                 save_conversation_result, updated_scope)
 from router import decide, followup_agent, requested_intent, _fallback
 
 
 class ConversationContextTests(unittest.TestCase):
+    def test_logistics_summary_corrects_contradicted_share(self):
+        answer = ("14 pedidos acumulan 58.248 unidades. "
+                  "Documentado, concentrando más del 90 % de las unidades totales (51.962 unidades).")
+        corrected = reconcile_logistics_summary(answer, [])
+        self.assertIn("el 89,2 % de las unidades totales (51.962 unidades)", corrected)
+
+    def test_partial_logistics_table_is_not_called_complete(self):
+        answer = "Hay 1.112 referencias. A continuación se detalla el listado completo."
+        table = "| Artículo | Unidades |\n| --- | ---: |\n| B2 | 610170 |\n| AC032G1 | 540000 |"
+        corrected = reconcile_logistics_summary(answer, [table])
+        self.assertIn("muestra de resultados disponibles", corrected)
+
     def test_cross_agent_reference_requires_explicit_identifier(self):
         source = {"route": "ventas", "question": "Ventas de pieza 191"}
         self.assertTrue(cross_agent_reference_missing("Revisa los albaranes de esa pieza", source, "expediciones"))

@@ -122,3 +122,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .agent-mention-menu[hidden] { display: none; }
 .composer form button.agent-mention-option { border: 1px solid #c5d5ee; border-radius: 7px; background: #f5f8fd; color: #07357a; padding: 5px 8px; cursor: pointer; font-size: 12px; line-height: 1.2; }
 .composer form button.agent-mention-option:hover, .composer form button.agent-mention-option:focus-visible { background: #e7efff; color: #07357a; }
+.data-table-details { margin: 14px 0; border: 1px solid var(--oribay-border); border-radius: 7px; background: #fff; }
+.data-table-details > summary { cursor: pointer; padding: 12px 14px; color: var(--oribay-blue-dark); font-weight: 600; }
+.data-table-details .data-table-wrap { margin: 0; border: 0; border-top: 1px solid var(--oribay-border); border-radius: 0; }
+.table-more { margin: 10px 14px 14px; padding: 7px 11px; border: 1px solid #b7c9e5; border-radius: 6px; background: #f5f8fd; color: var(--oribay-blue-dark); cursor: pointer; }
+.table-more[hidden] { display: none; }
