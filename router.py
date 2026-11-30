@@ -374,7 +374,7 @@ def answer_from_attachment(question: str, filename: str, file_text: str,
     return answer
 
 
-def answer_general(question: str, history: list[dict] | None = None) -> str:
+def answer_general(question: str, history: list[dict] | None = None, memories: list[str] | None = None) -> str:
     """General workplace conversation, without querying any corporate data agent."""
     token = os.environ.get("ORIBAY_TEST_ACCESS_TOKEN")
     client = Client(vertexai=True, project="aad-analitica-oee", location="global",
@@ -383,7 +383,7 @@ def answer_general(question: str, history: list[dict] | None = None) -> str:
                "respuesta": str(turn.get("answer", ""))[:1400]} for turn in (history or [])[-5:]]
     response = client.models.generate_content(
         model=os.environ.get("ORIBAY_ROUTER_MODEL", "gemini-2.5-flash"),
-        contents=json.dumps({"historial_general": recent, "pregunta": question[:2000]}, ensure_ascii=False),
+        contents=json.dumps({"memoria_personal": memories or [], "historial_general": recent, "pregunta": question[:2000]}, ensure_ascii=False),
         config=types.GenerateContentConfig(
             system_instruction=("Eres el asistente general de Oribay. Responde en español de España, de forma clara y útil. "
                                 "No tienes acceso a datos empresariales, normas internas, documentos, correo ni información en tiempo real en esta ruta. "

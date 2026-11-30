@@ -39,6 +39,7 @@ import drive_tools
 from presentations import create_presentation
 from agent_catalog import CATALOG
 from agent_mentions import select_agent
+import long_term_memory
 from attachment_tools import extract_text, safe_name, EXTENSIONS, MAX_BYTES
 
 app = Flask(__name__)
@@ -1272,6 +1273,10 @@ def ask():
         if plan["route"] == "general":
             result = execute_and_store(clean_question, plan,
                                        conversation_history=conversation_recent_general_turns(conversation_ref))
+            try:
+                long_term_memory.generate(current_owner(), question, result.get("answer", ""))
+            except Exception:
+                app.logger.warning("No se pudieron guardar recuerdos personales", exc_info=True)
             if conversation_ref:
                 save_conversation_result(conversation_ref, question, result, turn_id=turn_id)
                 result["conversation_id"] = conversation_id
@@ -1303,6 +1308,10 @@ def ask():
         if selected_agent:
             plan.setdefault("data_question", clean_question)
         result = execute_and_store(clean_question, plan, conversation_history=conversation_history)
+        try:
+            long_term_memory.generate(current_owner(), question, result.get("answer", ""))
+        except Exception:
+            app.logger.warning("No se pudieron guardar recuerdos personales", exc_info=True)
         if conversation_ref:
             save_conversation_result(conversation_ref, question, result, turn_id=turn_id)
             result["conversation_id"] = conversation_id
@@ -1358,9 +1367,14 @@ def execute_request():
 def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
         route = plan["route"]
         if route == "general":
+            memories = []
+            try:
+                memories = long_term_memory.retrieve(current_owner(), question)
+            except Exception:
+                app.logger.warning("No se pudieron recuperar recuerdos personales", exc_info=True)
             return {"route": "general", "data_agent": "", "plan": plan,
                     "steps": [{"name": "Gemini", "detail": "Respuesta general; sin consultar BigQuery", "status": "done"}],
-                    "answer": answer_general(question, conversation_history)}
+                    "answer": answer_general(question, conversation_history, memories)}
         if route != "drive":
             restrict_to_allowed(plan, question, allowed_data_agents(), strict=True)
             route = plan["route"]
