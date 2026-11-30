@@ -1050,12 +1050,7 @@ def ask():
         if selected_agent:
             history = [turn for turn in history if turn["route"] == selected_agent]
         allowed = [selected_agent] if selected_agent else (None if requested_intent(clean_question) == "drive" else allowed_data_agents())
-        plan = decide(clean_question, history, allowed_agents=allowed)
-        if selected_agent:
-            plan["data_agent"] = selected_agent
-            if plan["route"] in CATALOG:
-                plan["route"] = selected_agent
-            plan["router_mode"] = f"Manual @{selected_agent}"
+        plan = decide(clean_question, history, allowed_agents=allowed, forced_agent=selected_agent)
         source = followup_source(clean_question, history) if needs_previous_turn(clean_question) else None
         if source and source["route"] == plan.get("data_agent", "ventas"):
             original = source["question"]
@@ -1138,8 +1133,8 @@ def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
         plan.setdefault("user_request", question)
         steps = [{"name": "Router", "detail": f"Ruta elegida: {route} · {plan['router_mode']}", "status": "done"}]
         if route == "alerta":
-            if data_agent == "adhesiva":
-                raise ValueError("Las alertas de Aplicación Adhesiva aún no están configuradas. No se guardó ninguna regla.")
+            if data_agent != "ventas":
+                raise ValueError(f"Las alertas de {CATALOG[data_agent]['name']} aún no están configuradas. No se guardó ninguna regla.")
             steps.append({"name": "Regla", "detail": "Revisando métrica, periodo, umbral y frecuencia", "status": "done"})
             return dict(route=route, plan=plan, steps=steps, answer=plan.get("clarification") if plan.get("needs_clarification") else "Regla preparada. Revísala antes de guardarla.")
         if route == "drive":
@@ -1308,11 +1303,11 @@ def execute_and_store(question: str, plan: dict, conversation_history=None) -> d
 def pdf():
     data = request.get_json(silent=True) or {}
     data_agent = data.get("data_agent") if data.get("data_agent") in CATALOG else "ventas"
-    source_name = "Aplicación Adhesiva" if data_agent == "adhesiva" else "Ventas Oribay"
+    source_name = CATALOG[data_agent]["name"]
     answer = str(data.get("answer", ""))[:12000]
     charts = data.get("charts") or []
     tables = data.get("tables") or []
-    title = str(data.get("title") or ("Informe de Aplicación Adhesiva" if data_agent == "adhesiva" else "Informe comercial Oribay")).strip()[:180]
+    title = str(data.get("title") or f"Informe de {source_name}").strip()[:180]
     question = str(data.get("question") or "").strip()[:2000]
     total_image_bytes = sum(len(chart.get("image", "")) for chart in charts[:6] if isinstance(chart, dict))
     if total_image_bytes > 12_000_000:

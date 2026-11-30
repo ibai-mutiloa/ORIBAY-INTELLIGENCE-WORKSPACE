@@ -5,14 +5,47 @@ from pathlib import Path
 from unittest.mock import patch
 
 from agent_catalog import CATALOG, load_catalog
-from router import AgentAccessDenied, decide, restrict_to_allowed, semantic_clarification
+from router import AgentAccessDenied, _fallback, decide, restrict_to_allowed, semantic_clarification
 from app import app, query_agent
 
 
 class AgentCatalogTests(unittest.TestCase):
     def test_catalog_contains_valid_current_agents(self):
-        self.assertEqual(set(CATALOG), {"ventas", "adhesiva"})
-        self.assertEqual(len({item["resource"] for item in CATALOG.values()}), 2)
+        self.assertEqual(set(CATALOG), {"ventas", "adhesiva", "expediciones"})
+        self.assertEqual(len({item["resource"] for item in CATALOG.values()}), 3)
+
+    def test_logistics_routes_without_crossing_sales_context(self):
+        history = [{"route": "ventas", "question": "Facturación AC032", "answer": "Datos comerciales"}]
+        self.assertEqual(_fallback("Expediciones pendientes de AC032", history)["data_agent"], "expediciones")
+        self.assertEqual(_fallback("Desglosa esas expediciones", history)["route"], "expediciones")
+
+    def test_logistics_access_is_not_substituted(self):
+        with self.assertRaises(AgentAccessDenied):
+            restrict_to_allowed({"route": "expediciones", "data_agent": "expediciones"},
+                                "Muestra las expediciones pendientes", ["ventas"], strict=True)
+
+    def test_manual_logistics_can_use_customer_filter(self):
+        class FakeClient:
+            class models:
+                @staticmethod
+                def generate_content(**kwargs):
+                    return type("Response", (), {"text": '{"route":"ventas","data_agent":"ventas"}'})()
+        with patch("router.Client", return_value=FakeClient()):
+            plan = decide("Envíos del cliente AC032", allowed_agents=["expediciones"], forced_agent="expediciones")
+        self.assertEqual((plan["route"], plan["data_agent"]), ("expediciones", "expediciones"))
+
+    def test_available_agents_only_advertises_authorized_logistics(self):
+        with patch("app.allowed_data_agents", return_value=["expediciones"]):
+            response = app.test_client().get("/api/agents/available")
+        self.assertEqual(response.json["agents"], ["expediciones"])
+        self.assertEqual([item["id"] for item in response.json["catalog"]], ["expediciones"])
+
+    def test_manual_logistics_endpoint_rejects_missing_access(self):
+        with patch("app.allowed_data_agents", return_value=["ventas"]), patch("app.execute_and_store") as execute:
+            response = app.test_client().post("/api/ask", json={
+                "question": "@expediciones Envíos pendientes", "agent_mode": "manual"})
+        self.assertEqual(response.status_code, 403)
+        execute.assert_not_called()
 
     def test_duplicate_catalog_id_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:

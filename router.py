@@ -10,6 +10,7 @@ from agent_catalog import CATALOG
 
 ROUTES = set(CATALOG) | {"alerta", "pdf", "correo", "drive", "presentacion"}
 ADHESIVE_TERMS = re.compile(r"adhesiv|\b(?:oee|robot(?:es)?|m[aá]quinas?|rb\d+|balanceo|balanceios|producci[oó]n|rendimiento|paradas|te[oó]ricos?|turnos?|calidad)\b", re.IGNORECASE)
+EXPEDITION_TERMS = re.compile(r"log[ií]stic|expedici[oó]n|carga\s+viva|\b(?:env[ií]os?|albaranes?|transportistas?|entregas?|trazabilidad|tracking|picking|lotes?)\b", re.IGNORECASE)
 FOLLOWUP_TERMS = re.compile(r"\b(?:que\s+(?:has|hab[ií]as|hemos)\s+(?:considerado|usado|visto|analizado)|"
                             r"(?:referencias?|piezas?|datos|resultados?)\s+(?:que\s+)?(?:has|hemos)\s+(?:considerado|visto|usado)|"
                             r"desglos[ae]\s+(?:es[aeo]s?|aquellos|las\s+(?:referencias?|piezas?)\s+que\s+(?:has|hemos))|"
@@ -21,6 +22,16 @@ CONTEXT_REFERENCE = re.compile(
     re.IGNORECASE)
 EXPLICIT_ADHESIVE = re.compile(r"adhesiv|\b(?:oee|robot(?:es)?|m[aá]quina\s+rb\d+|rb\d+|producci[oó]n|planta|paradas)\b", re.IGNORECASE)
 EXPLICIT_SALES = re.compile(r"\b(?:ventas?|facturaci[oó]n|clientes?|pedidos?|previsi[oó]n\s+de\s+ventas?)\b", re.IGNORECASE)
+SALES_METRICS = re.compile(r"\b(?:ventas?|facturaci[oó]n|facturado|previsi[oó]n\s+de\s+ventas?)\b", re.IGNORECASE)
+EXPLICIT_EXPEDITIONS = EXPEDITION_TERMS
+
+
+def explicit_domain(message: str) -> str | None:
+    if EXPEDITION_TERMS.search(message) and not SALES_METRICS.search(message) and not EXPLICIT_ADHESIVE.search(message):
+        return "expediciones"
+    matches = {key for key, pattern in (("ventas", EXPLICIT_SALES), ("adhesiva", EXPLICIT_ADHESIVE),
+                                        ("expediciones", EXPLICIT_EXPEDITIONS)) if pattern.search(message)}
+    return next(iter(matches)) if len(matches) == 1 else None
 
 
 def semantic_clarification(message: str) -> str | None:
@@ -47,8 +58,7 @@ def restrict_to_allowed(plan: dict, message: str, allowed_agents: list | None, s
     allowed = set(allowed_agents) & set(CATALOG)
     if not allowed:
         raise AgentAccessDenied("No tienes agentes de datos disponibles con esta cuenta.")
-    explicit = "adhesiva" if EXPLICIT_ADHESIVE.search(message) and not EXPLICIT_SALES.search(message) else (
-        "ventas" if EXPLICIT_SALES.search(message) and not EXPLICIT_ADHESIVE.search(message) else None)
+    explicit = None if str(plan.get("router_mode", "")).startswith("Manual @") else explicit_domain(message)
     if explicit and explicit not in allowed:
         raise AgentAccessDenied(f"Tu cuenta no tiene acceso al agente {CATALOG[explicit]['name']}.")
     chosen = plan.get("data_agent")
@@ -95,9 +105,8 @@ def followup_agent(message: str, history: list | None) -> str | None:
     if not previous or not (FOLLOWUP_TERMS.search(message) or CONTEXT_REFERENCE.search(message)):
         return None
     prior_agent = previous.get("route") or previous.get("data_agent")
-    if prior_agent == "ventas" and EXPLICIT_ADHESIVE.search(message):
-        return None
-    if prior_agent == "adhesiva" and EXPLICIT_SALES.search(message):
+    domain = explicit_domain(message)
+    if domain and domain != prior_agent:
         return None
     return prior_agent
 SYSTEM = """Eres el router de Oribay. Devuelve SOLO JSON con:
@@ -148,7 +157,8 @@ No afirmes que hayas consultado datos ni ejecutado herramientas."""
 
 def _fallback(message: str, history: list | None = None) -> dict:
     lower = message.lower()
-    data_agent = "adhesiva" if ADHESIVE_TERMS.search(lower) else "ventas"
+    data_agent = ("expediciones" if EXPEDITION_TERMS.search(lower) else
+                  "adhesiva" if ADHESIVE_TERMS.search(lower) else "ventas")
     if data_agent == "ventas" and (FOLLOWUP_TERMS.search(message) or CONTEXT_REFERENCE.search(message)):
         previous = next((item for item in reversed(history or []) if isinstance(item, dict) and item.get("route") in CATALOG), None)
         if previous:
@@ -184,7 +194,8 @@ def _fallback(message: str, history: list | None = None) -> dict:
             "recipient": "", "router_mode": "reglas"}
 
 
-def decide(message: str, history: list | None = None, allowed_agents: list | None = None) -> dict:
+def decide(message: str, history: list | None = None, allowed_agents: list | None = None,
+           forced_agent: str | None = None) -> dict:
     token = os.environ.get("ORIBAY_TEST_ACCESS_TOKEN")
     try:
         client = Client(vertexai=True, project="aad-analitica-oee", location="global",
@@ -227,14 +238,15 @@ def decide(message: str, history: list | None = None, allowed_agents: list | Non
                 result["route"] = inherited
         if (intent == "consulta" and safe_history and
                 (FOLLOWUP_TERMS.search(message) or CONTEXT_REFERENCE.search(message)) and
-                not (EXPLICIT_ADHESIVE.search(message) or EXPLICIT_SALES.search(message))):
+                not explicit_domain(message)):
             result["route"] = safe_history[-1]["data_agent"]
         if result["route"] in CATALOG:
             result["data_agent"] = result["route"]
         elif result.get("data_agent") not in CATALOG:
-            result["data_agent"] = "adhesiva" if ADHESIVE_TERMS.search(message) else "ventas"
-        if result["route"] in ("pdf", "correo", "alerta", "presentacion") and ADHESIVE_TERMS.search(message) and not re.search(r"factur|ventas?|clientes?|pedido", message, re.IGNORECASE):
-            result["data_agent"] = "adhesiva"
+            result["data_agent"] = ("expediciones" if EXPEDITION_TERMS.search(message) else
+                                    "adhesiva" if ADHESIVE_TERMS.search(message) else "ventas")
+        if result["route"] in ("pdf", "correo", "alerta", "presentacion") and explicit_domain(message):
+            result["data_agent"] = explicit_domain(message)
         if inherited:
             result["data_agent"] = inherited
         result["intent"] = intent or ("consulta" if result["route"] in CATALOG else result["route"])
@@ -253,12 +265,23 @@ def decide(message: str, history: list | None = None, allowed_agents: list | Non
                 filters.append("sin portes")
             result["alert_filters"] = filters
         result["router_mode"] = "Gemini"
+        if forced_agent:
+            result["data_agent"] = forced_agent
+            if result["route"] in CATALOG:
+                result["route"] = forced_agent
+            result["router_mode"] = f"Manual @{forced_agent}"
         return restrict_to_allowed(result, message, allowed_agents)
     except AgentAccessDenied:
         raise
     except Exception as exc:
         logging.getLogger(__name__).warning("Router Gemini no disponible: %s", exc)
-        return restrict_to_allowed(_fallback(message, history), message, allowed_agents)
+        result = _fallback(message, history)
+        if forced_agent:
+            result["data_agent"] = forced_agent
+            if result["route"] in CATALOG:
+                result["route"] = forced_agent
+            result["router_mode"] = f"Manual @{forced_agent}"
+        return restrict_to_allowed(result, message, allowed_agents)
 
 
 def answer_from_drive(question: str, evidence: list[dict]) -> str:
@@ -349,7 +372,7 @@ def draft_pdf_analysis(user_request: str, verified_answer: str, verified_tables:
         "verified_tables": [str(item)[:5000] for item in (verified_tables or [])[:6]],
     }
     fallback = ("## Alcance y resultados\n\n" + verified_answer[:12000] +
-                "\n\n## Lectura y límites\n\nEste informe presenta los resultados devueltos por " + ("Aplicación Adhesiva" if data_agent == "adhesiva" else "Ventas Oribay") + ". "
+                "\n\n## Lectura y límites\n\nEste informe presenta los resultados devueltos por " + CATALOG[data_agent]["name"] + ". "
                 "La respuesta disponible no incluye suficiente evidencia para atribuir causas ni validar factores externos.")
     try:
         token = os.environ.get("ORIBAY_TEST_ACCESS_TOKEN")

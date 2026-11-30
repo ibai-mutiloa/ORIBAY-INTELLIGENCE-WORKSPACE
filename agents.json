@@ -12,5 +12,12 @@
     "resource": "projects/aad-analitica-oee/locations/eu/dataAgents/oee-oribay",
     "description": "Producción de planta, máquinas, paradas y OEE",
     "examples": ["OEE de RB4 en la semana 22", "Paradas de aplicación adhesiva"]
+  },
+  {
+    "id": "expediciones",
+    "name": "Logística - Expediciones",
+    "resource": "projects/aad-analitica-oee/locations/eu/dataAgents/agent_578b035c-7d8c-42c3-9b2d-e9e8a21d7d9c",
+    "description": "Carga viva de pedidos, picking, albaranes, lotes y expediciones",
+    "examples": ["Expediciones pendientes", "Pedidos en picking", "Albaranes y lotes de una referencia"]
   }
 ]

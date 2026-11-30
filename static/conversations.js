@@ -28,7 +28,7 @@
     composerFooter?.classList.toggle('manual-agent-mode', agentMode === 'manual');
     workspaceInput.placeholder = agentMode === 'manual'
       ? 'Empieza con @ventas o elige un agente…'
-      : 'Pregunta por ventas, OEE o pide una acción…';
+      : 'Pregunta por ventas, producción, expediciones o pide una acción…';
     mentionMenu.hidden = agentMode !== 'manual' || !agentCatalog.length;
     mentionMenu.replaceChildren();
     for (const item of agentCatalog) {
@@ -103,6 +103,15 @@
         workspaceInput.value = accessibleAgents.includes('ventas')
           ? 'Prepara una presentación para dirección con los datos de ventas de los últimos tres meses completos'
           : 'Prepara una presentación para dirección sobre el OEE de la máquina RB4 en la última semana completa';
+        workspaceInput.focus();
+      });
+      intro.querySelector('.prompts')?.append(button);
+    }
+    if (accessibleAgents.includes('expediciones')) {
+      const button = make('button', '', '⇢  Consultar expediciones');
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        workspaceInput.value = `${agentMode === 'manual' ? '@expediciones ' : ''}Resume las expediciones pendientes de entrega`;
         workspaceInput.focus();
       });
       intro.querySelector('.prompts')?.append(button);
@@ -269,7 +278,7 @@
   function makeAssistantCard(message) {
     const card = make('article', 'msg bot');
     card.append(make('div', 'eyebrow', 'ORIBAY · ASISTENTE'));
-    const routeNames = { ventas: 'Consulta de ventas', adhesiva: 'Aplicación Adhesiva', pdf: 'Informe', presentacion: 'Presentación', correo: 'Gmail · mensaje', drive: 'Google Drive', alerta: 'Alerta', error: 'Solicitud' };
+    const routeNames = { ventas: 'Consulta de ventas', adhesiva: 'Aplicación Adhesiva', expediciones: 'Logística · Expediciones', pdf: 'Informe', presentacion: 'Presentación', correo: 'Gmail · mensaje', drive: 'Google Drive', alerta: 'Alerta', error: 'Solicitud' };
     const trace = make('div', 'tool-run');
     stage(trace, '✦', 'Conversación', routeNames[message.route] || 'Respuesta guardada', 'done');
     if (message.route === 'drive') stage(trace, serviceIcon('drive'), 'Google Drive', message.answer || 'Acción preparada', 'done');
@@ -278,7 +287,7 @@
     card.append(trace);
     if (message.answer) {
       if (accessibleAgents.includes(message.route) && !/^\s*#{1,3}\s/m.test(message.answer)) {
-        card.append(make('h2', 'analysis-title', message.route === 'adhesiva' ? 'Análisis de producción' : message.route === 'ventas' ? 'Análisis de ventas' : 'Análisis de datos'));
+        card.append(make('h2', 'analysis-title', message.route === 'adhesiva' ? 'Análisis de producción' : message.route === 'ventas' ? 'Análisis de ventas' : message.route === 'expediciones' ? 'Análisis de expediciones' : 'Análisis de datos'));
       }
       card.append(formattedAnswer(message.answer));
     }
@@ -422,7 +431,7 @@
       await refreshHistory();
       const data = await sendJson('/api/ask', { question, conversation_id: activeId, agent_mode: agentMode });
       run.replaceChildren();
-      const stepIcons = { Router: '✦', Regla: '◷', 'Ventas Oribay': '▥', 'Aplicación Adhesiva': '▥', PDF: '▤', 'Google Slides': serviceIcon('drive'), Gmail: serviceIcon('gmail'), Drive: serviceIcon('drive') };
+      const stepIcons = { Router: '✦', Regla: '◷', 'Ventas Oribay': '▥', 'Aplicación Adhesiva': '▥', 'Logística - Expediciones': '⇢', PDF: '▤', 'Google Slides': serviceIcon('drive'), Gmail: serviceIcon('gmail'), Drive: serviceIcon('drive') };
       const completedSteps = data.steps?.length ? data.steps : [{ name: 'Router', detail: `Ruta elegida: ${data.route}`, status: 'done' }];
       completedSteps.forEach((item, index) => {
         const row = stage(run, stepIcons[item.name] || '✦', item.name, item.detail || 'Paso completado', item.status === 'error' ? 'error' : 'done');
@@ -430,7 +439,7 @@
       });
       if (data.answer) {
         if (accessibleAgents.includes(data.route) && !/^\s*#{1,3}\s/m.test(data.answer)) {
-          card.append(make('h2', 'analysis-title', data.route === 'adhesiva' ? 'Análisis de producción' : data.route === 'ventas' ? 'Análisis de ventas' : 'Análisis de datos'));
+          card.append(make('h2', 'analysis-title', data.route === 'adhesiva' ? 'Análisis de producción' : data.route === 'ventas' ? 'Análisis de ventas' : data.route === 'expediciones' ? 'Análisis de expediciones' : 'Análisis de datos'));
         }
         card.append(formattedAnswer(data.answer));
       }
