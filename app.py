@@ -29,6 +29,7 @@ from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.units import mm
 from email.message import EmailMessage
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 from router import (decide, draft_business_email, draft_pdf_analysis, answer_from_drive, answer_from_attachment, answer_general,
                     summarize_conversation, FOLLOWUP_TERMS, requested_intent, restrict_to_allowed,
                     semantic_clarification, AgentAccessDenied)
@@ -896,26 +897,43 @@ def drive_files():
 @app.post("/api/tables/export-sheets")
 def export_table_sheets():
     raw = str((request.get_json(silent=True) or {}).get("table", ""))[:100_000]
-    rows = [[cell.strip().replace("\\_", "_").replace("`", "") for cell in line.strip().strip("|").split("|")]
-            for line in raw.splitlines() if "|" in line]
-    rows = [row for row in rows if row and not all(re.fullmatch(r":?-{2,}:?", cell.replace(" ", "")) for cell in row)]
+    rows = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if "|" not in line:
+            continue
+        cells = [cell.strip().replace("\\_", "_").replace("`", "") for cell in line.strip("|").split("|")]
+        cells = [re.sub(r"\*\*(.*?)\*\*|__(.*?)__", lambda m: m.group(1) or m.group(2), cell) for cell in cells]
+        if cells and not all(re.fullmatch(r":?-{2,}:?", cell.replace(" ", "")) for cell in cells):
+            rows.append(cells)
     if len(rows) < 2 or len(rows) > 501 or max(map(len, rows), default=0) > 30:
         return jsonify(error="La tabla no tiene un tamaño compatible para exportarla."), 400
     width = max(map(len, rows))
     rows = [row + [""] * (width - len(row)) for row in rows]
     try:
-        drive = drive_tools.service(current_owner())
-        sheets = build("sheets", "v4", credentials=Credentials(token=drive_tools.user_access_token(current_owner())), cache_discovery=False)
+        if not drive_is_connected(current_owner()):
+            raise UserBigQueryAuthError("Conecta Google Drive para crear hojas en tu cuenta.")
+        sheets = build("sheets", "v4", credentials=Credentials(
+            token=drive_tools.user_access_token(current_owner())), cache_discovery=False)
         title = f"Exportación Oribay · {datetime.now().strftime('%Y-%m-%d %H:%M')}"
-        created = drive.files().create(body={"name": title, "mimeType": "application/vnd.google-apps.spreadsheet"},
-                                       fields="id,name,webViewLink").execute()
+        created = sheets.spreadsheets().create(
+            body={"properties": {"title": title}, "sheets": [{"properties": {"title": "Datos"}}]},
+            fields="spreadsheetId,spreadsheetUrl,properties(title)").execute()
+        spreadsheet_id = created["spreadsheetId"]
         sheets.spreadsheets().values().update(
-            spreadsheetId=created["id"], range="A1", valueInputOption="USER_ENTERED",
+            spreadsheetId=spreadsheet_id, range="A1", valueInputOption="RAW",
             body={"values": rows}).execute()
-        return jsonify(id=created["id"], name=created["name"],
-                       url=created.get("webViewLink") or f"https://docs.google.com/spreadsheets/d/{created['id']}/edit")
+        return jsonify(id=spreadsheet_id, name=created.get("properties", {}).get("title", title),
+                       url=created.get("spreadsheetUrl") or f"https://docs.google.com/spreadsheets/d/{spreadsheet_id}/edit")
     except UserBigQueryAuthError as exc:
         return jsonify(error=str(exc)), 401
+    except HttpError as exc:
+        status = getattr(exc.resp, "status", 0)
+        details = getattr(exc, "reason", "") or ""
+        app.logger.warning("Sheets API rechazó la exportación: status=%s reason=%s", status, str(details)[:240])
+        if status == 403:
+            return jsonify(error="Google rechazó el acceso a Sheets. Comprueba que autorizaste Drive con la misma cuenta del portal y vuelve a conectar Google si cambiaste permisos."), 403
+        return jsonify(error=f"Google Sheets no pudo crear la hoja (HTTP {status or 'desconocido'}). Inténtalo de nuevo."), 502
     except Exception as exc:
         app.logger.warning("No se pudo exportar tabla a Sheets: %s", type(exc).__name__)
         return jsonify(error="No se pudo crear la hoja. Comprueba que Google Drive está conectado."), 502
