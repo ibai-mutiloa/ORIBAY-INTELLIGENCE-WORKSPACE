@@ -82,7 +82,7 @@
   const composerFooter = document.querySelector('.composer footer');
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
-  fileInput.accept = '.pdf,.docx,.xlsx,.csv,.txt';
+  fileInput.accept = '.pdf,.docx,.xlsx,.csv,.txt,.md,.markdown';
   fileInput.hidden = true;
   const attachButton = make('button', 'attach-button', '＋ Archivo');
   attachButton.type = 'button';

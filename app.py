@@ -40,7 +40,7 @@ from presentations import create_presentation
 from agent_catalog import CATALOG
 from agent_mentions import select_agent
 import long_term_memory
-from attachment_tools import extract_text, safe_name, EXTENSIONS, MAX_BYTES
+from attachment_tools import extract_text, safe_name, agent_context, EXTENSIONS, MAX_BYTES
 
 app = Flask(__name__)
 PROJECT = "aad-analitica-oee"
@@ -1227,16 +1227,33 @@ def ask():
     try:
         if attachment:
             agent = selected_agent if selected_agent in CATALOG else None
-            if not agent and selected_agent != "general" and re.search(r"\b(?:bigquery|datos actuales|datos corporativos|ventas oribay|aplicaci[oó]n adhesiva|agente de (?:ventas|producci[oó]n|expediciones)|con (?:la )?(?:facturaci[oó]n|ventas|oee|pedidos|expediciones))\b", clean_question, re.IGNORECASE):
-                plan = decide(clean_question, allowed_agents=allowed_data_agents())
-                agent = plan.get("data_agent") if plan.get("data_agent") in CATALOG else None
+            if not agent and selected_agent != "general":
+                auth_unavailable = False
+                try:
+                    allowed = allowed_data_agents()
+                except UserBigQueryAuthError:
+                    # Preserve ordinary file chat when BigQuery is disconnected.
+                    # The router must not consider data agents the user has not
+                    # authenticated to; if it nevertheless detects a data route,
+                    # request sign-in below without calling that agent.
+                    allowed = []
+                    auth_unavailable = True
+                attachment_plan = decide(clean_question, allowed_agents=allowed)
+                candidate = attachment_plan.get("data_agent")
+                if attachment_plan.get("route") in CATALOG and candidate in CATALOG:
+                    if auth_unavailable:
+                        raise UserBigQueryAuthError("Conecta tu cuenta de Google para contrastar el archivo con BigQuery.")
+                    if candidate not in allowed:
+                        raise AgentAccessDenied("Tu cuenta no tiene acceso al agente de datos solicitado.")
+                    agent = candidate
             agent_result = None
             steps = [{"name": "Archivo", "detail": f"Leí {attachment['name']}", "status": "done"}]
             if agent:
                 if agent not in allowed_data_agents():
                     raise AgentAccessDenied("No tienes acceso a este agente de datos.")
-                agent_result = query_agent(clean_question, display_question=question, agent=agent)
-                steps.append({"name": CATALOG[agent]["name"], "detail": "Consulté los datos autorizados", "status": "done"})
+                agent_question = agent_context(clean_question, attachment["name"], attachment["text"])
+                agent_result = query_agent(agent_question, display_question=question, agent=agent)
+                steps.append({"name": CATALOG[agent]["name"], "detail": "Consulté los datos autorizados usando también el contenido del archivo", "status": "done"})
             answer = answer_from_attachment(clean_question, attachment["name"], attachment["text"],
                                             CATALOG[agent]["name"] if agent else "",
                                             memory_evidence(agent_result) if agent_result else "")
