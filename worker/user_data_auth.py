@@ -230,11 +230,11 @@ def _extract_result(value, question=""):
             rows = data_result.get("data") or []
             if rows and isinstance(rows[0], dict):
                 chart_rows = rows
-                columns = list(dict.fromkeys(key for row in rows[:200] if isinstance(row, dict) for key in row))[:20]
+                columns = list(dict.fromkeys(key for row in rows if isinstance(row, dict) for key in row))[:20]
                 def cell(value):
                     return str(value if value is not None else "").replace("|", "\\|").replace("\n", " ")
                 table = "| " + " | ".join(columns) + " |\n| " + " | ".join("---" for _ in columns) + " |"
-                table += "".join("\n| " + " | ".join(cell(row.get(column)) for column in columns) + " |" for row in rows[:200] if isinstance(row, dict))
+                table += "".join("\n| " + " | ".join(cell(row.get(column)) for column in columns) + " |" for row in rows if isinstance(row, dict))
                 tables.append(table)
             chart_result = (message.get("chart") or {}).get("result") or {}
             spec = chart_result.get("vegaConfig")

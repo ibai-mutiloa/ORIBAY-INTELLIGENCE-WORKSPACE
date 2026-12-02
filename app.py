@@ -190,7 +190,7 @@ def conversation_message(conversation_ref, kind, **values):
 def bounded_conversation_artifacts(result):
     """Persist useful visuals and SQL without exceeding a Firestore message document."""
     charts = [item for item in (result.get("charts") or [])[:6] if isinstance(item, dict)]
-    tables = [str(item)[:40_000] for item in (result.get("tables") or [])[:6]]
+    tables = [str(item) for item in (result.get("tables") or [])[:6]]
     sql = [str(item)[:12_000] for item in (result.get("sql") or [])[:8]]
     while len(json.dumps({"charts": charts, "tables": tables, "sql": sql}, ensure_ascii=False).encode("utf-8")) > 500_000:
         if charts:
@@ -896,7 +896,7 @@ def drive_files():
 
 @app.post("/api/tables/export-sheets")
 def export_table_sheets():
-    raw = str((request.get_json(silent=True) or {}).get("table", ""))[:100_000]
+    raw = str((request.get_json(silent=True) or {}).get("table", ""))
     rows = []
     for line in raw.splitlines():
         line = line.strip()
@@ -906,7 +906,7 @@ def export_table_sheets():
         cells = [re.sub(r"\*\*(.*?)\*\*|__(.*?)__", lambda m: m.group(1) or m.group(2), cell) for cell in cells]
         if cells and not all(re.fullmatch(r":?-{2,}:?", cell.replace(" ", "")) for cell in cells):
             rows.append(cells)
-    if len(rows) < 2 or len(rows) > 501 or max(map(len, rows), default=0) > 30:
+    if len(rows) < 2 or max(map(len, rows), default=0) > 30:
         return jsonify(error="La tabla no tiene un tamaño compatible para exportarla."), 400
     width = max(map(len, rows))
     rows = [row + [""] * (width - len(row)) for row in rows]
@@ -920,9 +920,11 @@ def export_table_sheets():
             body={"properties": {"title": title}, "sheets": [{"properties": {"title": "Datos"}}]},
             fields="spreadsheetId,spreadsheetUrl,properties(title)").execute()
         spreadsheet_id = created["spreadsheetId"]
-        sheets.spreadsheets().values().update(
-            spreadsheetId=spreadsheet_id, range="A1", valueInputOption="RAW",
-            body={"values": rows}).execute()
+        # Write large tables in manageable chunks; chunk size is not a result-row cap.
+        for offset in range(0, len(rows), 500):
+            sheets.spreadsheets().values().update(
+                spreadsheetId=spreadsheet_id, range=f"A{offset + 1}", valueInputOption="RAW",
+                body={"values": rows[offset:offset + 500]}).execute()
         return jsonify(id=spreadsheet_id, name=created.get("properties", {}).get("title", title),
                        url=created.get("spreadsheetUrl") or f"https://docs.google.com/spreadsheets/d/{spreadsheet_id}/edit")
     except UserBigQueryAuthError as exc:
