@@ -1,9 +1,26 @@
 import unittest
+import json
+from unittest.mock import MagicMock, patch
 
-from presentations import _chart_data, _chart_slide, _format_value
+from presentations import _chart_data, _chart_slide, _format_value, _outline
 
 
 class PresentationChartTests(unittest.TestCase):
+    def test_outline_retries_malformed_model_json(self):
+        section = {"title": "Pedidos", "summary": "Estado", "points": [
+            {"title": "Dato", "body": "Dato verificado"} for _ in range(3)]}
+        valid = {"title": "Expediciones", "subtitle": "Pendientes", "sections": [section] * 3,
+                 "conclusion": "Revisar pedidos", "limitation": "Datos disponibles"}
+        client = MagicMock()
+        client.models.generate_content.side_effect = [
+            MagicMock(text='{"title": bad}', parsed=None),
+            MagicMock(text=json.dumps(valid), parsed=None),
+        ]
+        with patch("presentations.Client", return_value=client):
+            result = _outline("Presentación de pedidos", [{"agent": "Expediciones", "tables": []}])
+        self.assertEqual(result["title"], "Expediciones")
+        self.assertEqual(client.models.generate_content.call_count, 2)
+
     def test_sales_table_generates_editable_bars_with_spanish_labels(self):
         evidence = [{"agent": "Ventas Oribay", "tables": [
             "| Mes | Unidades | Importe_EUR |\n"
