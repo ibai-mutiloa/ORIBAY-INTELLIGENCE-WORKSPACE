@@ -32,7 +32,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from router import (decide, draft_business_email, draft_pdf_analysis, answer_from_drive, answer_from_attachment, answer_general,
                     summarize_conversation, FOLLOWUP_TERMS, EXPLANATION_FOLLOWUP, requested_intent, restrict_to_allowed,
-                    semantic_clarification, AgentAccessDenied)
+                    semantic_clarification, explicit_domain, AgentAccessDenied)
 from user_data_auth import (UserBigQueryAuthError, begin_oauth, disconnect_oauth,
                             finish_oauth, is_connected, query_data_agent_as_user, list_data_agents_as_user, _redirect_uri)
 from user_data_auth import drive_is_connected
@@ -42,6 +42,7 @@ from agent_catalog import CATALOG
 from agent_mentions import select_agent
 import long_term_memory
 from attachment_tools import extract_text, safe_name, agent_context, EXTENSIONS, MAX_BYTES
+from cross_chat_memory import wants_previous_chat, choose_source
 
 app = Flask(__name__)
 PROJECT = "aad-analitica-oee"
@@ -217,6 +218,7 @@ def save_conversation_result(conversation_ref, question, result, turn_id=""):
     source_question = str(plan.get("followup_source") or question)[:1200]
     context = {"agent": str(result.get("data_agent", "ventas")),
                "source_question": source_question,
+               "source_conversation_id": str(plan.get("source_conversation_id") or ""),
                "anchored": bool(plan.get("followup_source")) or not needs_previous_turn(question),
                "references": list(dict.fromkeys(re.findall(r"\b[A-Z]{1,5}[A-Z0-9.-]*\d[A-Z0-9.-]*\b", source_question, re.IGNORECASE)))[:20],
                "years": list(dict.fromkeys(re.findall(r"\b20\d{2}\b", source_question)))[:8],
@@ -287,6 +289,39 @@ def conversation_recent_agent_turns(conversation_ref, max_turns=5):
         if len(segment) >= max_turns:
             break
     return list(reversed(segment))
+
+
+def previous_chat_source(question, current_id, allowed_agents):
+    """Search only this user's chats, and never return work from an inaccessible agent."""
+    client = firestore.Client(project=PROJECT)
+    chats = []
+    for snapshot in client.collection("oribay_conversations").where("owner", "==", current_owner()).stream():
+        item = snapshot.to_dict() or {}
+        if snapshot.id != current_id and not item.get("deleted"):
+            chats.append({"id": snapshot.id, **item})
+    chats.sort(key=lambda item: item.get("updated_at", ""), reverse=True)
+    for chat in chats[:20]:
+        messages = list(client.collection("oribay_conversations").document(chat["id"])
+                        .collection("messages").order_by("created_at", direction=firestore.Query.DESCENDING)
+                        .limit(20).stream())
+        questions = {}
+        turns = []
+        for snapshot in reversed(messages):
+            item = snapshot.to_dict() or {}
+            turn_id = item.get("turn_id")
+            if item.get("kind") == "user" and turn_id:
+                questions[turn_id] = str(item.get("question", ""))
+            elif item.get("kind") == "assistant" and turn_id and turn_id in questions:
+                agent = item.get("data_agent") or item.get("route")
+                if agent in allowed_agents:
+                    context = item.get("context") or {}
+                    turns.append({"route": agent, "data_agent": agent,
+                                  "question": context.get("source_question") or questions[turn_id],
+                                  "answer": item.get("memory_evidence") or memory_evidence(item),
+                                  "created_at": item.get("created_at", ""),
+                                  "context": context})
+        chat["turns"] = turns
+    return choose_source(question, chats[:20], allowed_agents, current_id)
 
 
 def conversation_recent_general_turns(conversation_ref, max_turns=5):
@@ -1301,6 +1336,24 @@ def ask():
             history = [{**turn, "answer": focused_prior_answer(clean_question, turn["answer"])} for turn in history]
         if selected_agent:
             history = [turn for turn in history if turn["route"] == selected_agent]
+        cross_source = None
+        if wants_previous_chat(clean_question) and not attachment:
+            accessible = allowed_data_agents()
+            cross_source, ambiguous = previous_chat_source(clean_question, conversation_id, accessible)
+            if cross_source is None:
+                result = {"route": "clarificacion", "data_agent": "",
+                          "plan": {"router_mode": "memoria entre conversaciones"},
+                          "steps": [{"name": "Memoria", "detail": "Busqué en tus conversaciones autorizadas", "status": "done"}],
+                          "answer": ("Encontré varios análisis posibles. Indica el tema o una referencia para elegir el correcto."
+                                     if ambiguous else "No encontré ese análisis en tus otras conversaciones accesibles. Indica el tema, la referencia o el periodo.")}
+                if conversation_ref:
+                    save_conversation_result(conversation_ref, question, result, turn_id=turn_id)
+                    result["conversation_id"] = conversation_id
+                return jsonify(**result)
+            requested_agent = selected_agent or explicit_domain(clean_question)
+            if requested_agent and requested_agent != cross_source["route"]:
+                raise ValueError("El análisis anterior pertenece a otro agente. Indica cuál quieres consultar.")
+            history = [cross_source]
         if selected_agent == "general":
             plan = {"route": "general", "data_agent": "", "router_mode": "Manual @general"}
         else:
@@ -1310,6 +1363,13 @@ def ask():
                 available = []
             allowed = [selected_agent] if selected_agent else available
             plan = decide(clean_question, history, allowed_agents=allowed, forced_agent=selected_agent)
+        if cross_source and plan.get("route") == "general":
+            plan["route"] = cross_source["route"]
+            plan["data_agent"] = cross_source["route"]
+        if cross_source and plan.get("route") != "drive":
+            plan["data_agent"] = cross_source["route"]
+            if plan.get("route") in CATALOG:
+                plan["route"] = cross_source["route"]
         if plan["route"] == "general":
             result = execute_and_store(clean_question, plan,
                                        conversation_history=conversation_recent_general_turns(conversation_ref))
@@ -1321,7 +1381,7 @@ def ask():
                 save_conversation_result(conversation_ref, question, result, turn_id=turn_id)
                 result["conversation_id"] = conversation_id
             return jsonify(**result)
-        source = followup_source(clean_question, history) if needs_previous_turn(clean_question) else None
+        source = cross_source or (followup_source(clean_question, history) if needs_previous_turn(clean_question) else None)
         if cross_agent_reference_missing(clean_question, source, plan.get("data_agent")):
             result = {"route": "clarificacion", "data_agent": "", "plan": {"router_mode": "contexto"},
                       "steps": [{"name": "Router", "detail": "Falta un identificador al cambiar de agente", "status": "done"}],
@@ -1367,9 +1427,15 @@ def ask():
             ]
             plan["context_used"] = True
             plan["context_reference"] = original[:180]
+        if cross_source:
+            plan["source_conversation_id"] = cross_source["conversation_id"]
+            plan["source_conversation_title"] = cross_source["title"][:120]
         if selected_agent:
             plan.setdefault("data_question", clean_question)
         result = execute_and_store(clean_question, plan, conversation_history=conversation_history)
+        if cross_source:
+            result.setdefault("steps", []).insert(0, {"name": "Memoria",
+                "detail": "Contexto recuperado de tu chat: " + cross_source["title"][:120], "status": "done"})
         try:
             long_term_memory.generate(current_owner(), question, result.get("answer", ""))
         except Exception:
