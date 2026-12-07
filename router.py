@@ -33,7 +33,10 @@ CONTEXT_REFERENCE = re.compile(
     r"(?:haz|crea|genera|muestra)\s+(?:un\s+)?gr[aá]fic[oa](?:\s+visual)?\s*$)\b",
     re.IGNORECASE)
 EXPLICIT_ADHESIVE = re.compile(r"adhesiv|\b(?:oee|robot(?:es)?|m[aá]quina\s+rb\d+|rb\d+|producci[oó]n|planta|paradas)\b", re.IGNORECASE)
-EXPLICIT_SALES = re.compile(r"\b(?:ventas?|facturaci[oó]n|clientes?|pedidos?|previsi[oó]n\s+de\s+ventas?)\b", re.IGNORECASE)
+EXPLICIT_SALES = re.compile(
+    r"\b(?:ventas?|facturaci[oó]n|clientes?|pedidos?|previsi[oó]n\s+de\s+ventas?|"
+    r"piezas?\s+[\w-]*\d[\w-]*|referencias?\s+m[aá]s\s+vendidas?|"
+    r"preveemos\s+vender)\b", re.IGNORECASE)
 SALES_METRICS = re.compile(r"\b(?:ventas?|facturaci[oó]n|facturado|previsi[oó]n\s+de\s+ventas?)\b", re.IGNORECASE)
 EXPLICIT_EXPEDITIONS = EXPEDITION_TERMS
 
@@ -204,7 +207,7 @@ def _fallback(message: str, history: list | None = None) -> dict:
     inherited = followup_agent(message, history)
     if inherited:
         data_agent = inherited
-        if route in CATALOG or EXPLANATION_FOLLOWUP.search(message):
+        if route in CATALOG or route == "general" or EXPLANATION_FOLLOWUP.search(message):
             route = inherited
     drive_action = ("save_pdf" if re.search(r"\b(?:guarda|guardar|sube|subir)\b.*\b(?:pdf|informe)\b", lower) else
                     "create_folder" if re.search(r"\b(?:crea|crear|nueva)\b.*\bcarpeta\b", lower) else

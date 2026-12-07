@@ -81,6 +81,7 @@ class AttachmentTests(unittest.TestCase):
         ref.collection.return_value.document.return_value.get.return_value.to_dict.return_value = {
             "name": "nota.txt", "text": "El pedido PEV-1 está pendiente."}
         with patch("app.owned_conversation", return_value=(ref, {"title": "Chat"})), \
+             patch("app.allowed_data_agents", return_value=[]), \
              patch("app.decide", return_value={"route": "general", "data_agent": ""}), \
              patch("app.answer_from_attachment", return_value="PEV-1 pendiente [Archivo: nota.txt]"), \
              patch("app.query_agent") as query_agent:
