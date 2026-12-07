@@ -118,7 +118,7 @@
       : 'Pregunta por ventas, producción, expediciones o pide una acción…';
     mentionMenu.hidden = agentMode !== 'manual';
     mentionMenu.replaceChildren();
-    for (const item of [{id: 'general', name: 'Asistente general'}, ...agentCatalog]) {
+    for (const item of [{id: 'general', name: 'Asistente general'}, ...agentCatalog.filter(item => accessibleAgents.includes(item.id))]) {
       const button = make('button', 'agent-mention-option', `@${item.id} · ${item.name}`);
       button.type = 'button';
       button.addEventListener('click', () => {
@@ -130,6 +130,7 @@
   }
   modeButton.addEventListener('click', () => {
     agentMode = agentMode === 'auto' ? 'manual' : 'auto';
+    if (agentMode === 'auto') workspaceInput.value = workspaceInput.value.replace(/^\s*@[a-z][a-z0-9_-]*\s*/i, '');
     localStorage.setItem('oribay-agent-mode', agentMode);
     renderAgentMode();
   });
@@ -147,11 +148,14 @@
       }
       const paragraph = make('p', 'answer-paragraph');
       const cleaned = heading ? heading[3] : block;
-      const pieces = cleaned.split(/(\*\*[^*]+\*\*)/g);
-      for (const piece of pieces) {
-        if (piece.startsWith('**') && piece.endsWith('**')) paragraph.append(make('strong', '', piece.slice(2, -2)));
-        else paragraph.append(document.createTextNode(piece));
+      const inline = /\\?\*\*(.+?)\\?\*\*|\\?\*(?!\s)(.+?)(?<!\s)\\?\*/g;
+      let cursor = 0, match;
+      while ((match = inline.exec(cleaned))) {
+        paragraph.append(document.createTextNode(cleaned.slice(cursor, match.index)));
+        paragraph.append(make(match[1] !== undefined ? 'strong' : 'em', '', match[1] ?? match[2]));
+        cursor = inline.lastIndex;
       }
+      paragraph.append(document.createTextNode(cleaned.slice(cursor)));
       root.append(paragraph);
     }
     return root;
@@ -209,13 +213,16 @@
   }
 
   async function refreshAgentPrompts() {
+    let discoveryError = '';
     try {
       const data = await api('/api/agents/available');
       accessibleAgents = Array.isArray(data.agents) ? data.agents : [];
       agentCatalog = Array.isArray(data.catalog) ? data.catalog : [];
-    } catch { accessibleAgents = []; }
+      discoveryError = data.error || '';
+    } catch (error) { accessibleAgents = []; agentCatalog = []; discoveryError = error.message; }
     renderAgentMode();
     if (!activeId && !workspaceChat.hidden && workspaceChat.querySelector('#intro')) showWelcome();
+    if (discoveryError) workspaceChat.querySelector('#intro .prompts')?.append(make('p', 'notice', discoveryError));
   }
 
   async function summarizeOnLeave() {
@@ -535,7 +542,7 @@
 
   workspaceForm.onsubmit = async event => {
     event.preventDefault();
-    const question = workspaceInput.value.trim() || (pendingFile ? 'Resume este archivo' : '');
+    const question = String(workspaceInput.value || '').trim() || (pendingFile ? 'Resume este archivo' : '');
     if (!question) return;
     if (agentMode === 'manual' && !pendingFile && !/^@[a-z][a-z0-9_-]+(?:\s|$)/i.test(question)) {
       workspaceInput.focus();
@@ -633,7 +640,10 @@
   workspaceInput.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !event.repeat) {
       event.preventDefault();
-      if (!workspaceSend.disabled) workspaceForm.requestSubmit();
+      if (!workspaceSend.disabled) {
+        event.stopImmediatePropagation();
+        if (String(workspaceInput.value || '').trim() || pendingFile) workspaceForm.requestSubmit();
+      }
     }
   });
   workspaceInput.addEventListener('input', () => workspaceInput.setCustomValidity(''));

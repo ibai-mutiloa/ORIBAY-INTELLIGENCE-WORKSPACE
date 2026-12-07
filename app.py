@@ -31,7 +31,7 @@ from email.message import EmailMessage
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from router import (decide, draft_business_email, draft_pdf_analysis, answer_from_drive, answer_from_attachment, answer_general,
-                    summarize_conversation, FOLLOWUP_TERMS, requested_intent, restrict_to_allowed,
+                    summarize_conversation, FOLLOWUP_TERMS, EXPLANATION_FOLLOWUP, requested_intent, restrict_to_allowed,
                     semantic_clarification, AgentAccessDenied)
 from user_data_auth import (UserBigQueryAuthError, begin_oauth, disconnect_oauth,
                             finish_oauth, is_connected, query_data_agent_as_user, list_data_agents_as_user, _redirect_uri)
@@ -270,6 +270,7 @@ def conversation_recent_agent_turns(conversation_ref, max_turns=5):
                                 else pending_question)
             if matched_question and route in (set(CATALOG) | {"pdf", "correo", "presentacion"}) and answer:
                 turns.append({"route": message_agent, "question": matched_question, "answer": answer,
+                              "sql": [str(query)[:12000] for query in (item.get("sql") or [])[:4]],
                               "context": item.get("context") or {}})
             elif matched_question:
                 turns.append({"route": None})
@@ -312,6 +313,8 @@ def conversation_recent_general_turns(conversation_ref, max_turns=5):
 
 def needs_previous_turn(question):
     """Only references to earlier work should carry conversational data forward."""
+    if EXPLANATION_FOLLOWUP.search(question):
+        return True
     if FOLLOWUP_TERMS.search(question):
         return True
     if re.match(r"\s*(?:solo|[uú]nicamente|filtra|limita|quita|excluye|incluye|y\s+en)\b", question, re.IGNORECASE):
@@ -1328,7 +1331,29 @@ def ask():
                 save_conversation_result(conversation_ref, question, result, turn_id=turn_id)
                 result["conversation_id"] = conversation_id
             return jsonify(**result)
-        if source and source["route"] == plan.get("data_agent", "ventas"):
+        if source and source["route"] == plan.get("data_agent", "ventas") and EXPLANATION_FOLLOWUP.search(clean_question):
+            plan["data_question"] = (
+                "Explica la discrepancia que plantea el usuario entre las respuestas anteriores. "
+                "Compara las preguntas, tablas y SQL que aparecen en el historial de esta conversación. "
+                "No ejecutes una consulta nueva para sustituir esa comparación. Determina si el primer "
+                "resultado parece incompleto y por qué únicamente si el SQL o el historial permiten "
+                "demostrar la causa. Si no se puede determinar, reconoce claramente que el agente "
+                "respondió de forma inconsistente y que no hay evidencia suficiente para atribuir una "
+                "causa concreta. No inventes explicaciones. Pregunta actual: " + clean_question
+            )[:2000]
+            conversation_history = []
+            for turn in history[-5:]:
+                conversation_history.extend([
+                    {"userMessage": {"text": turn["question"]}},
+                    {"systemMessage": {"text": {"parts": [
+                        turn["answer"] + ("\n\nSQL devuelto por el agente:\n" + "\n\n".join(turn["sql"])
+                                            if turn.get("sql") else "")
+                    ]}}},
+                ])
+            plan["followup_source"] = source["question"]
+            plan["context_used"] = True
+            plan["context_reference"] = source["question"][:180]
+        elif source and source["route"] == plan.get("data_agent", "ventas"):
             original = source["question"]
             plan["data_question"] = (f"Resuelve la petición actual: {clean_question}. Su referencia es esta consulta anterior: "
                                      f"{original}. Conserva exactamente su alcance, periodo, filtros y número de resultados "

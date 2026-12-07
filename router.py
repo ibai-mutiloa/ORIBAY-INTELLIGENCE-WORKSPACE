@@ -22,6 +22,11 @@ FOLLOWUP_TERMS = re.compile(r"\b(?:que\s+(?:has|hab[ií]as|hemos)\s+(?:considera
                             r"(?:referencias?|piezas?|datos|resultados?)\s+(?:que\s+)?(?:has|hemos)\s+(?:considerado|visto|usado)|"
                             r"desglos[ae]\s+(?:es[aeo]s?|aquellos|las\s+(?:referencias?|piezas?)\s+que\s+(?:has|hemos))|"
                             r"sobre\s+(?:eso|esto)|lo\s+anterior)\b", re.IGNORECASE)
+EXPLANATION_FOLLOWUP = re.compile(
+    r"\b(?:por\s+qu[eé]|porque|explica(?:me|r)?)\b.{0,120}\b(?:me\s+(?:dijiste|diste|respondiste)|"
+    r"respuesta|[uú]nic[ao]|s[oó]lo|solo|antes|contradicci[oó]n|error)\b|"
+    r"\bme\s+(?:dijiste|diste|respondiste)\b.{0,100}\b(?:antes|[uú]nic[ao]|s[oó]lo|solo|mal|incorrect[ao])\b",
+    re.IGNORECASE)
 CONTEXT_REFERENCE = re.compile(
     r"\b(?:[eé]st[aeos]|es[aeos]|aqu[eé]ll[ao]s?|lo\s+anterior|antes|"
     r"mismo\s+(?:cliente|periodo|an[aá]lisis)|[uú]ltima\s+consulta|y\s+en\s+20\d{2}|"
@@ -127,7 +132,8 @@ def followup_agent(message: str, history: list | None) -> str | None:
     """A referential follow-up stays with its previous data agent unless it explicitly switches domain."""
     previous = next((item for item in reversed(history or []) if isinstance(item, dict)
                      and (item.get("route") or item.get("data_agent")) in CATALOG), None)
-    if not previous or not (FOLLOWUP_TERMS.search(message) or CONTEXT_REFERENCE.search(message)):
+    if not previous or not (FOLLOWUP_TERMS.search(message) or CONTEXT_REFERENCE.search(message)
+                            or EXPLANATION_FOLLOWUP.search(message)):
         return None
     prior_agent = previous.get("route") or previous.get("data_agent")
     domain = explicit_domain(message)
@@ -198,7 +204,7 @@ def _fallback(message: str, history: list | None = None) -> dict:
     inherited = followup_agent(message, history)
     if inherited:
         data_agent = inherited
-        if route in CATALOG:
+        if route in CATALOG or EXPLANATION_FOLLOWUP.search(message):
             route = inherited
     drive_action = ("save_pdf" if re.search(r"\b(?:guarda|guardar|sube|subir)\b.*\b(?:pdf|informe)\b", lower) else
                     "create_folder" if re.search(r"\b(?:crea|crear|nueva)\b.*\bcarpeta\b", lower) else
@@ -269,7 +275,7 @@ def decide(message: str, history: list | None = None, allowed_agents: list | Non
         inherited = followup_agent(message, safe_history)
         if inherited:
             result["data_agent"] = inherited
-            if result["route"] in CATALOG:
+            if result["route"] in CATALOG or EXPLANATION_FOLLOWUP.search(message):
                 result["route"] = inherited
         if (intent == "consulta" and safe_history and
                 (FOLLOWUP_TERMS.search(message) or CONTEXT_REFERENCE.search(message)) and
