@@ -1740,8 +1740,6 @@ def pdf():
              Spacer(1, 4*mm), Paragraph(html.escape(title), styles["ReportTitle"]),
              Paragraph("ANÁLISIS  ·  " + source_name.upper(), styles["ReportSubtitle"]),
              Spacer(1, 2*mm), Paragraph(f"Preparado el {datetime.now().astimezone().strftime('%d/%m/%Y · %H:%M')}", styles["ReportMeta"])])
-    if question:
-        story.extend([Spacer(1, 4*mm), Paragraph("SOLICITUD", styles["ReportMeta"]), Paragraph(html.escape(question), styles["ReportBody"])])
     story.append(Spacer(1, 5*mm))
 
     def inline_markup(value):

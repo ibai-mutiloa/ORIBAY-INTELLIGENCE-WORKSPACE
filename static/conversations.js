@@ -138,25 +138,40 @@
 
   function formattedAnswer(value) {
     const root = make('div', 'answer');
-    for (const block of String(value || '').trim().split(/\n\s*\n/)) {
+    const source = String(value || '').trim().replace(/\\([*`_])/g, '$1');
+    const inline = (target, text) => {
+      const marker = /\*\*([^*\n]+)\*\*|(?<!\*)\*([^*\n]+)\*(?!\*)|`([^`\n]+)`/g;
+      let cursor = 0;
+      for (const match of text.matchAll(marker)) {
+        target.append(document.createTextNode(text.slice(cursor, match.index)));
+        target.append(make(match[1] ? 'strong' : match[2] ? 'em' : 'code', '', match[1] || match[2] || match[3]));
+        cursor = match.index + match[0].length;
+      }
+      target.append(document.createTextNode(text.slice(cursor)));
+    };
+    for (const block of source.split(/\n\s*\n/)) {
       if (!block.trim()) continue;
-      const heading = block.match(/^(#{1,3})\s+([^\n]+)(?:\n([\s\S]*))?$/);
-      if (heading) {
-        const level = Math.min(heading[1].length + 1, 4);
-        root.append(make('h' + level, 'answer-heading', heading[2].replace(/\*\*/g, '')));
-        if (!heading[3]?.trim()) continue;
+      let list = null;
+      for (const line of block.split('\n')) {
+        const heading = line.match(/^(#{1,3})\s+(.+)$/);
+        const bullet = line.match(/^\s*[-*•]\s+(.+)$/);
+        if (heading) {
+          list = null;
+          const element = make('h' + Math.min(heading[1].length + 1, 4), 'answer-heading');
+          inline(element, heading[2]);
+          root.append(element);
+        } else if (bullet) {
+          if (!list) { list = make('ul', 'answer-list'); root.append(list); }
+          const element = make('li');
+          inline(element, bullet[1]);
+          list.append(element);
+        } else {
+          list = null;
+          const element = make('p', 'answer-paragraph');
+          inline(element, line);
+          root.append(element);
+        }
       }
-      const paragraph = make('p', 'answer-paragraph');
-      const cleaned = heading ? heading[3] : block;
-      const inline = /\\?\*\*(.+?)\\?\*\*|\\?\*(?!\s)(.+?)(?<!\s)\\?\*/g;
-      let cursor = 0, match;
-      while ((match = inline.exec(cleaned))) {
-        paragraph.append(document.createTextNode(cleaned.slice(cursor, match.index)));
-        paragraph.append(make(match[1] !== undefined ? 'strong' : 'em', '', match[1] ?? match[2]));
-        cursor = inline.lastIndex;
-      }
-      paragraph.append(document.createTextNode(cleaned.slice(cursor)));
-      root.append(paragraph);
     }
     return root;
   }

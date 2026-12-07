@@ -107,6 +107,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .answer h2.answer-heading { font-size: 1.28rem; }
 .answer h3.answer-heading { font-size: 1.08rem; }
 .answer-paragraph { margin: .45em 0 .85em; }
+.answer-list { margin: .4em 0 1em; padding-left: 1.4em; line-height: 1.6; }
+.answer-list li + li { margin-top: .25em; }
 .analysis-title { color: var(--oribay-blue-dark); font-size: 1.2rem; margin: 1.1em 0 .45em; }
 
 @media (max-width: 980px) { .header-brand { display: none; } }
@@ -148,6 +150,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .table-export:hover,.table-export-link:hover { background: #eaf3ff; }
 .table-export:disabled { opacity: .65; cursor: progress; }
 @media (max-width: 720px) { .attachment-preview-header { padding: 12px 14px; } .attachment-preview-body { padding: 8px; } .attachment-preview-actions { padding: 10px; } }
+@media (max-width: 720px) {
+  main>header { display: flex; min-width: 0; gap: 8px; }
+  main>header strong { flex: 1; min-width: 0; font-size: 14px; }
+  #bq-connect { flex: none; max-width: 42vw; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+  .chat { bottom: 156px; padding: 14px 12px 30px; }
+  .intro { margin: 32px auto; }
+  .intro h1 { font-size: clamp(24px, 7vw, 30px); }
+  .msg.user { max-width: 92%; }
+  .msg.bot { padding: 16px 14px; }
+  .chart { min-height: 230px; }
+  .composer { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
+  .composer form { min-width: 0; padding: 10px; }
+  .composer textarea { font-size: 16px; }
+  .composer footer { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 7px; }
+  .composer footer > span { display: none; }
+  .composer footer #send { margin-left: auto; }
+  .agent-mention-menu { max-height: 92px; overflow-y: auto; }
+  .conversation-delete { opacity: 1; }
+}
 .composer footer.manual-agent-mode > span { display: none; }
 .agent-mention-menu { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .agent-mention-menu[hidden] { display: none; }
