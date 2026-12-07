@@ -370,14 +370,14 @@
         remove.setAttribute('aria-label', `Eliminar conversación: ${item.title}`);
         remove.addEventListener('click', async event => {
           event.stopPropagation();
-          const accepted = confirm(`¿Eliminar «${item.title}» del historial?\n\nSe borrarán sus mensajes. Los informes, alertas y borradores que guardaste en tu espacio permanecerán en la biblioteca.`);
-          if (!accepted) return;
+          remove.disabled = true;
           try {
             await api(`/api/conversations/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
             if (activeId === item.id) startNewChat();
             await refreshHistory();
           } catch (error) {
-            alert(error.message);
+            remove.disabled = false;
+            row.append(make('p', 'notice', error.message));
           }
         });
         row.append(open, remove);
