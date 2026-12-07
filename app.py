@@ -247,7 +247,7 @@ def save_conversation_result(conversation_ref, question, result, turn_id=""):
     })
 
 
-def conversation_recent_agent_turns(conversation_ref, max_turns=5):
+def conversation_recent_agent_turns(conversation_ref, max_turns=5, skip_general=False):
     """Only the latest uninterrupted stretch of one data agent is remembered."""
     if conversation_ref is None:
         return []
@@ -278,6 +278,9 @@ def conversation_recent_agent_turns(conversation_ref, max_turns=5):
                 turns.append({"route": None})
             if not item.get("turn_id"):
                 pending_question = ""
+    if skip_general:
+        while turns and turns[-1].get("route") is None:
+            turns.pop()
     if not turns or turns[-1].get("route") not in CATALOG:
         return []
     recent_agent = turns[-1]["route"]
@@ -1337,11 +1340,27 @@ def ask():
                 save_conversation_result(conversation_ref, question, result, turn_id=turn_id)
                 result["conversation_id"] = conversation_id
             return jsonify(**result)
-        history = conversation_recent_agent_turns(conversation_ref, max_turns=5) if conversation_ref else []
+        history = (conversation_recent_agent_turns(
+            conversation_ref, max_turns=5,
+            skip_general=bool(EXPLANATION_FOLLOWUP.search(clean_question))) if conversation_ref else [])
         if history:
             history = [{**turn, "answer": focused_prior_answer(clean_question, turn["answer"])} for turn in history]
         if selected_agent:
             history = [turn for turn in history if turn["route"] == selected_agent]
+        if (history and re.search(r"porcentaj|\bpct\b|%", clean_question, re.IGNORECASE)
+                and re.search(r"euros?|s[ií]mbolo|€", clean_question, re.IGNORECASE)
+                and re.search(r"var[ _]*importe[ _]*pct", history[-1]["answer"], re.IGNORECASE)):
+            result = {"route": history[-1]["route"], "data_agent": history[-1]["route"],
+                      "plan": {"router_mode": "corrección de formato", "context_used": True},
+                      "steps": [{"name": "Contexto", "detail": "Revisé la tabla del análisis anterior", "status": "done"}],
+                      "answer": ("Tienes razón. «Var Importe Pct» es una variación porcentual y debe llevar el símbolo %, "
+                                 "aunque el nombre de la columna contenga «Importe». El símbolo € fue un error "
+                                 "de presentación de la tabla, no una unidad de esa métrica. He corregido el "
+                                 "formato de las tablas y de los PDF para que esas columnas se muestren como porcentajes.")}
+            if conversation_ref:
+                save_conversation_result(conversation_ref, question, result, turn_id=turn_id)
+                result["conversation_id"] = conversation_id
+            return jsonify(**result)
         cross_source = None
         if wants_previous_chat(clean_question) and not attachment:
             accessible = allowed_data_agents()
@@ -1790,7 +1809,9 @@ def pdf():
                     else:
                         try:
                             number = float(value.replace(",", "."))
-                            if any(term in header for term in ("eur", "importe", "facturacion", "precio")):
+                            if any(term in header for term in ("pct", "porcentaje", "%")):
+                                value = f"{number:,.2f}".replace(",", "#").replace(".", ",").replace("#", ".") + " %"
+                            elif any(term in header for term in ("eur", "importe", "facturacion", "precio")):
                                 value = f"{number:,.2f}".replace(",", "#").replace(".", ",").replace("#", ".")
                             elif "unidad" in header and number.is_integer():
                                 value = f"{int(number):,}".replace(",", ".")

@@ -40,6 +40,33 @@ class ConversationContextTests(unittest.TestCase):
         self.assertEqual(_fallback("Ahora muestra las ventas de la pieza 191", history)["route"], "ventas")
         self.assertEqual(followup_agent("Desglosa esas referencias", history), "adhesiva")
 
+    def test_percentage_format_correction_keeps_sales_context(self):
+        question = "por qué me has dado la variación de importe con símbolo euro cuando era porcentaje?"
+        history = [{"route": "ventas", "question": "Informe de ventas AGC",
+                    "answer": "| Var Importe Pct |\n| --- |\n| 19.9 |"}]
+        self.assertTrue(needs_previous_turn(question))
+        self.assertEqual(followup_agent(question, history), "ventas")
+        client = MagicMock()
+        client.models.generate_content.return_value.text = '{"route":"general","data_agent":""}'
+        with patch("router.Client", return_value=client):
+            self.assertEqual(decide(question, history, allowed_agents=["ventas"])["route"], "ventas")
+
+    def test_explicit_correction_can_reach_analysis_before_general_reply(self):
+        items = [
+            {"kind": "user", "turn_id": "a", "question": "Informe AGC"},
+            {"kind": "assistant", "turn_id": "a", "route": "pdf", "data_agent": "ventas",
+             "answer": "Informe", "tables": ["| Var Importe Pct |\n| --- |\n| 19.9 |"]},
+            {"kind": "user", "turn_id": "b", "question": "¿Por qué pusiste €?"},
+            {"kind": "assistant", "turn_id": "b", "route": "general", "answer": "No recuerdo"},
+        ]
+        ref = MagicMock()
+        ref.collection.return_value.order_by.return_value.limit.return_value.stream.return_value = [
+            MagicMock(to_dict=lambda item=item: item) for item in reversed(items)]
+        self.assertEqual(conversation_recent_agent_turns(ref), [])
+        recovered = conversation_recent_agent_turns(ref, skip_general=True)
+        self.assertEqual(recovered[0]["route"], "ventas")
+        self.assertIn("Var Importe Pct", recovered[0]["answer"])
+
     def test_last_query_pdf_uses_only_matching_section(self):
         question = "Genera un PDF solo con las piezas de Saint-Gobain de la última consulta"
         previous = (

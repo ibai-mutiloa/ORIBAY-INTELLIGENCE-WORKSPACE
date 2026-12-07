@@ -25,7 +25,8 @@ FOLLOWUP_TERMS = re.compile(r"\b(?:que\s+(?:has|hab[ií]as|hemos)\s+(?:considera
 EXPLANATION_FOLLOWUP = re.compile(
     r"\b(?:por\s+qu[eé]|porque|explica(?:me|r)?)\b.{0,120}\b(?:me\s+(?:dijiste|diste|respondiste)|"
     r"respuesta|[uú]nic[ao]|s[oó]lo|solo|antes|contradicci[oó]n|error)\b|"
-    r"\bme\s+(?:dijiste|diste|respondiste)\b.{0,100}\b(?:antes|[uú]nic[ao]|s[oó]lo|solo|mal|incorrect[ao])\b",
+    r"\bme\s+(?:dijiste|diste|respondiste)\b.{0,100}\b(?:antes|[uú]nic[ao]|s[oó]lo|solo|mal|incorrect[ao])\b|"
+    r"\bpor\s+qu\s*[eé]\b.{0,160}\b(?:me\s+has\s+dado|has\s+puesto|aparece|muestra)\b.{0,160}\b(?:porcentaj\w*|s[ií]mbolo|euros?)\b",
     re.IGNORECASE)
 CONTEXT_REFERENCE = re.compile(
     r"\b(?:[eé]st[aeos]|es[aeos]|aqu[eé]ll[ao]s?|lo\s+anterior|antes|"
