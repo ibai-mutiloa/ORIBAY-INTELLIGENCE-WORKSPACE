@@ -37,23 +37,22 @@ class GeneralAndPreviewTests(unittest.TestCase):
                                    "Muestra la facturación de la pieza 24", ["ventas"])
         self.assertEqual((plan["route"], plan["data_agent"]), ("ventas", "ventas"))
 
-    def test_general_chat_never_queries_bigquery(self):
-        with patch("app.answer_general", return_value="Reduce la velocidad y mantén distancia."), \
-             patch("app.query_agent") as query_agent, \
+    def test_general_mention_is_unavailable(self):
+        with patch("app.query_agent") as query_agent, \
              patch("app.allowed_data_agents", return_value=[]):
             response = app.test_client().post("/api/ask", json={"question": "@general Consejos de seguridad vial", "agent_mode": "manual"})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json["route"], "general")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("No existe el agente", response.json["error"])
         query_agent.assert_not_called()
 
     def test_automatic_general_chat_never_queries_bigquery(self):
-        with patch("app.answer_general", return_value="Mantén la distancia de seguridad."), \
-             patch("app.query_agent") as query_agent, \
+        with patch("app.query_agent") as query_agent, \
              patch("app.allowed_data_agents", return_value=["ventas"]), \
              patch("app.decide", return_value={"route": "general", "data_agent": "", "router_mode": "Gemini"}):
             response = app.test_client().post("/api/ask", json={"question": "Consejos de seguridad vial al venir al trabajo"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["route"], "general")
+        self.assertIn("Puedo ayudarte con Ventas", response.json["answer"])
         query_agent.assert_not_called()
 
     def test_general_history_stops_at_agent_turn(self):

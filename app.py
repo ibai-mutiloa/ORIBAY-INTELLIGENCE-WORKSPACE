@@ -30,7 +30,7 @@ from reportlab.lib.units import mm
 from email.message import EmailMessage
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
-from router import (decide, draft_business_email, draft_pdf_analysis, answer_from_drive, answer_from_attachment, answer_general,
+from router import (decide, draft_business_email, draft_pdf_analysis, answer_from_drive, answer_from_attachment,
                     summarize_conversation, FOLLOWUP_TERMS, EXPLANATION_FOLLOWUP, requested_intent, restrict_to_allowed,
                     semantic_clarification, explicit_domain, AgentAccessDenied)
 from user_data_auth import (UserBigQueryAuthError, begin_oauth, disconnect_oauth,
@@ -1255,7 +1255,7 @@ def ask():
     try:
         explicit_agent = re.match(r"^\s*@([a-z][a-z0-9_-]{1,39})(?=\s|$)", question, re.IGNORECASE)
         selected_agent, clean_question = select_agent(question, mode, CATALOG,
-                                                      allowed_data_agents() if explicit_agent and explicit_agent.group(1).lower() != "general" else [])
+                                                      allowed_data_agents() if explicit_agent else [])
     except PermissionError as exc:
         return jsonify(error=str(exc)), 403
     except ValueError as exc:
@@ -1379,15 +1379,12 @@ def ask():
             if requested_agent and requested_agent != cross_source["route"]:
                 raise ValueError("El análisis anterior pertenece a otro agente. Indica cuál quieres consultar.")
             history = [cross_source]
-        if selected_agent == "general":
-            plan = {"route": "general", "data_agent": "", "router_mode": "Manual @general"}
-        else:
-            try:
-                available = allowed_data_agents() if requested_intent(clean_question) != "drive" else None
-            except UserBigQueryAuthError:
-                available = []
-            allowed = [selected_agent] if selected_agent else available
-            plan = decide(clean_question, history, allowed_agents=allowed, forced_agent=selected_agent)
+        try:
+            available = allowed_data_agents() if requested_intent(clean_question) != "drive" else None
+        except UserBigQueryAuthError:
+            available = []
+        allowed = [selected_agent] if selected_agent else available
+        plan = decide(clean_question, history, allowed_agents=allowed, forced_agent=selected_agent)
         if cross_source and plan.get("route") == "general":
             plan["route"] = cross_source["route"]
             plan["data_agent"] = cross_source["route"]
@@ -1398,10 +1395,6 @@ def ask():
         if plan["route"] == "general":
             result = execute_and_store(clean_question, plan,
                                        conversation_history=conversation_recent_general_turns(conversation_ref))
-            try:
-                long_term_memory.generate(current_owner(), question, result.get("answer", ""))
-            except Exception:
-                app.logger.warning("No se pudieron guardar recuerdos personales", exc_info=True)
             if conversation_ref:
                 save_conversation_result(conversation_ref, question, result, turn_id=turn_id)
                 result["conversation_id"] = conversation_id
@@ -1535,13 +1528,9 @@ def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
                             "answer": answer}
                 except Exception:
                     app.logger.warning("No se pudo guardar el nombre solicitado", exc_info=True)
-            try:
-                memories = long_term_memory.retrieve(current_owner(), question)
-            except Exception:
-                app.logger.warning("No se pudieron recuperar recuerdos personales", exc_info=True)
             return {"route": "general", "data_agent": "", "plan": plan,
-                    "steps": [{"name": "Gemini", "detail": "Respuesta general; sin consultar BigQuery", "status": "done"}],
-                    "answer": answer_general(question, conversation_history, memories)}
+                    "steps": [{"name": "Router", "detail": "Consulta fuera de los agentes disponibles", "status": "done"}],
+                    "answer": "Puedo ayudarte con Ventas, Aplicación Adhesiva, Expediciones, archivos de Drive, informes, alertas y correos. Indica qué necesitas en uno de esos ámbitos."}
         if route != "drive":
             restrict_to_allowed(plan, question, allowed_data_agents(), strict=True)
             route = plan["route"]

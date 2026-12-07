@@ -118,7 +118,7 @@
       : 'Pregunta por ventas, producción, expediciones o pide una acción…';
     mentionMenu.hidden = agentMode !== 'manual';
     mentionMenu.replaceChildren();
-    for (const item of [{id: 'general', name: 'Asistente general'}, ...agentCatalog.filter(item => accessibleAgents.includes(item.id))]) {
+    for (const item of agentCatalog.filter(item => accessibleAgents.includes(item.id))) {
       const button = make('button', 'agent-mention-option', `@${item.id} · ${item.name}`);
       button.type = 'button';
       button.addEventListener('click', () => {
@@ -426,7 +426,7 @@
   function makeAssistantCard(message) {
     const card = make('article', 'msg bot');
     card.append(make('div', 'eyebrow', 'ORIBAY · ASISTENTE'));
-    const routeNames = { ventas: 'Consulta de ventas', adhesiva: 'Aplicación Adhesiva', expediciones: 'Logística · Expediciones', general: 'Gemini · Asistente general', archivo: 'Archivo de la conversación', pdf: 'Informe', presentacion: 'Presentación', correo: 'Gmail · mensaje', drive: 'Google Drive', alerta: 'Alerta', error: 'Solicitud' };
+    const routeNames = { ventas: 'Consulta de ventas', adhesiva: 'Aplicación Adhesiva', expediciones: 'Logística · Expediciones', general: 'Fuera de los agentes', archivo: 'Archivo de la conversación', pdf: 'Informe', presentacion: 'Presentación', correo: 'Gmail · mensaje', drive: 'Google Drive', alerta: 'Alerta', error: 'Solicitud' };
     const trace = make('div', 'tool-run');
     stage(trace, '✦', 'Conversación', routeNames[message.route] || 'Respuesta guardada', 'done');
     if (message.route === 'drive') stage(trace, serviceIcon('drive'), 'Google Drive', message.answer || 'Acción preparada', 'done');
