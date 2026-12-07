@@ -3,9 +3,18 @@ import json
 from unittest.mock import MagicMock, patch
 
 from presentations import _chart_data, _chart_slide, _format_value, _outline
+from app import app
 
 
 class PresentationChartTests(unittest.TestCase):
+    def test_new_presentations_are_paused(self):
+        response = app.test_client().post("/api/ask", json={"question": "Prepara una presentación de ventas"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("pausada", response.json["error"])
+        direct = app.test_client().post("/api/execute", json={
+            "question": "Prepara una presentación de ventas", "plan": {"route": "presentacion"}})
+        self.assertEqual(direct.status_code, 400)
+
     def test_outline_retries_malformed_model_json(self):
         section = {"title": "Pedidos", "summary": "Estado", "points": [
             {"title": "Dato", "body": "Dato verificado"} for _ in range(3)]}

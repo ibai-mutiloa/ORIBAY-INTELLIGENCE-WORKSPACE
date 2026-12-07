@@ -202,17 +202,6 @@
         workspaceInput.focus();
       });
     });
-    if (accessibleAgents.length) {
-      const button = make('button', '', '▣  Crear presentación');
-      button.type = 'button';
-      button.addEventListener('click', () => {
-        workspaceInput.value = accessibleAgents.includes('ventas')
-          ? 'Prepara una presentación para dirección con los datos de ventas de los últimos tres meses completos'
-          : 'Prepara una presentación para dirección sobre el OEE de la máquina RB4 en la última semana completa';
-        workspaceInput.focus();
-      });
-      intro.querySelector('.prompts')?.append(button);
-    }
     if (accessibleAgents.includes('expediciones')) {
       const button = make('button', '', '⇢  Consultar expediciones');
       button.type = 'button';
