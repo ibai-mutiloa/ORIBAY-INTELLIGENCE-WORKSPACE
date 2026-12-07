@@ -3,10 +3,11 @@ import os
 import importlib.util
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from cryptography.fernet import Fernet
 
-from user_data_auth import _extract_result, _fernet
+from user_data_auth import _extract_result, _fernet, list_data_agents_as_user
 
 _worker_path = Path(__file__).resolve().parents[1] / "worker" / "user_data_auth.py"
 _worker_spec = importlib.util.spec_from_file_location("worker_user_data_auth", _worker_path)
@@ -15,6 +16,21 @@ _worker_spec.loader.exec_module(_worker_auth)
 
 
 class UserDataAuthTests(unittest.TestCase):
+    def test_rest_discovery_denial_uses_existing_mcp_catalog(self):
+        session = MagicMock()
+        session.get.return_value.ok = False
+        resource = "projects/aad-analitica-oee/locations/eu/dataAgents/agent_578b035c-7d8c-42c3-9b2d-e9e8a21d7d9c"
+        responses = [
+            ({"protocolVersion": "2025-03-26"}, {}),
+            ({"tools": [{"name": "list_data_agents", "inputSchema": {"properties": {"parent": {}}}}]}, {}),
+            ({"content": [{"type": "text", "text": resource}]}, {}),
+        ]
+        session.__enter__.return_value = session
+        with patch("user_data_auth.user_access_token", return_value="test-token"), \
+             patch("user_data_auth.requests.Session", return_value=session), \
+             patch("user_data_auth._mcp_call", side_effect=responses):
+            self.assertEqual(list_data_agents_as_user("test@oribay.com"), ["expediciones"])
+
     def test_worker_extracts_current_conversational_analytics_messages(self):
         def item(message):
             return {"type": "text", "text": json.dumps({"systemMessage": message})}
