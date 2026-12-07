@@ -31,6 +31,30 @@ class UserDataAuthTests(unittest.TestCase):
              patch("user_data_auth._mcp_call", side_effect=responses):
             self.assertEqual(list_data_agents_as_user("test@oribay.com"), ["expediciones"])
 
+    def test_list_denial_checks_individual_agent_access(self):
+        session = MagicMock()
+        session.get.return_value.ok = False
+        session.__enter__.return_value = session
+        expeditions = "projects/aad-analitica-oee/locations/eu/dataAgents/agent_578b035c-7d8c-42c3-9b2d-e9e8a21d7d9c"
+        def mcp_call(_session, _headers, _id, _method, params=None):
+            if _method == "initialize":
+                return {"protocolVersion": "2025-03-26"}, {}
+            if _method == "tools/list":
+                return {"tools": [
+                    {"name": "list_data_agents", "inputSchema": {"properties": {"parent": {}}}},
+                    {"name": "get_data_agent", "inputSchema": {"properties": {"name": {}}}},
+                ]}, {}
+            if params["name"] == "list_data_agents":
+                raise _auth.UserBigQueryAuthError("HTTP 403")
+            if params["arguments"]["name"] == expeditions:
+                return {"content": [{"text": expeditions}]}, {}
+            raise _auth.UserBigQueryAuthError("HTTP 403")
+        import user_data_auth as _auth
+        with patch("user_data_auth.user_access_token", return_value="test-token"), \
+             patch("user_data_auth.requests.Session", return_value=session), \
+             patch("user_data_auth._mcp_call", side_effect=mcp_call):
+            self.assertEqual(list_data_agents_as_user("test@oribay.com"), ["expediciones"])
+
     def test_worker_extracts_current_conversational_analytics_messages(self):
         def item(message):
             return {"type": "text", "text": json.dumps({"systemMessage": message})}

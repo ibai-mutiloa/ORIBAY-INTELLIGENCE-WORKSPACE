@@ -163,7 +163,7 @@ def _mcp_call(session, headers, message_id, method, params=None):
         "jsonrpc": "2.0", "id": message_id, "method": method, "params": params or {},
     }, timeout=(15, 120))
     if response.status_code >= 400:
-        raise UserBigQueryAuthError("Conversational Analytics rechazó la consulta con la autorización personal. Comprueba tus permisos sobre el agente y BigQuery.")
+        raise UserBigQueryAuthError(f"Conversational Analytics rechazó {method} (HTTP {response.status_code}).")
     value = _decode_mcp_response(response)
     if isinstance(value, list):
         value = next((item for item in reversed(value) if isinstance(item, dict) and ("result" in item or "error" in item)), {})
@@ -343,18 +343,37 @@ def _list_data_agents_via_mcp(session, token):
         session.post(MCP_URL, headers=headers,
                      json={"jsonrpc": "2.0", "method": "notifications/initialized"}, timeout=15)
     listed, _ = _mcp_call(session, headers, 2, "tools/list")
-    tool = next((item for item in listed.get("tools", []) if item.get("name") == "list_data_agents"), None)
-    if not tool:
+    tools = {item.get("name"): item for item in listed.get("tools", []) if isinstance(item, dict)}
+    list_tool = tools.get("list_data_agents")
+    if list_tool:
+        schema = (list_tool.get("inputSchema") or {}).get("properties", {})
+        args = {"parent": "projects/aad-analitica-oee/locations/eu"} if "parent" in schema else {}
+        try:
+            result, _ = _mcp_call(session, headers, 3, "tools/call", {"name": "list_data_agents", "arguments": args})
+            raw = json.dumps(result, ensure_ascii=False)
+            return [name for name, resource in DATA_AGENTS.items() if resource in raw]
+        except UserBigQueryAuthError:
+            pass
+    # Project-level listing can fail even when an agent was shared directly.
+    # Check only configured agents using the caller's own token.
+    get_tool = tools.get("get_data_agent")
+    if not get_tool:
         raise UserBigQueryAuthError("No se pudo comprobar qué agentes tienes disponibles.")
-    schema = (tool.get("inputSchema") or {}).get("properties", {})
-    args = {key: value for key, value in {"parent": "projects/aad-analitica-oee/locations/eu"}.items()
-            if key in schema}
-    result, _ = _mcp_call(session, headers, 3, "tools/call", {"name": "list_data_agents", "arguments": args})
-    raw = json.dumps(result, ensure_ascii=False)
-    for item in result.get("content", []):
-        if isinstance(item, dict) and isinstance(item.get("text"), str):
-            raw += " " + item["text"]
-    return [name for name, resource in DATA_AGENTS.items() if resource in raw]
+    schema = (get_tool.get("inputSchema") or {}).get("properties", {})
+    if "name" not in schema:
+        raise UserBigQueryAuthError("La herramienta de consulta de agentes no acepta un nombre de agente.")
+    accessible = []
+    for index, (name, resource) in enumerate(DATA_AGENTS.items(), start=4):
+        try:
+            result, _ = _mcp_call(session, headers, index, "tools/call", {
+                "name": "get_data_agent", "arguments": {"name": resource},
+            })
+            if resource in json.dumps(result, ensure_ascii=False):
+                accessible.append(name)
+        except UserBigQueryAuthError as exc:
+            if "HTTP 403" not in str(exc) and "HTTP 404" not in str(exc):
+                raise
+    return accessible
 
 
 def query_data_agent_as_user(owner, question, chart_request="", history=None, agent="ventas"):
