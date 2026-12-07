@@ -1260,6 +1260,8 @@ def ask():
         return jsonify(error=str(exc)), 403
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
+    if requested_intent(clean_question) == "drive":
+        return jsonify(error="La gestión de archivos de Drive está pausada en el chat. Puedes seguir exportando tablas a Sheets y creando presentaciones."), 400
     conversation_id = str(payload.get("conversation_id", "")).strip()
     attachment_id = str(payload.get("attachment_id", "")).strip()
     conversation_ref = None
@@ -1385,6 +1387,8 @@ def ask():
             available = []
         allowed = [selected_agent] if selected_agent else available
         plan = decide(clean_question, history, allowed_agents=allowed, forced_agent=selected_agent)
+        if plan.get("route") == "drive":
+            return jsonify(error="La gestión de archivos de Drive está pausada en el chat."), 400
         if cross_source and plan.get("route") == "general":
             plan["route"] = cross_source["route"]
             plan["data_agent"] = cross_source["route"]
@@ -1493,7 +1497,7 @@ def execute_request():
     payload = request.get_json(silent=True) or {}
     question = str(payload.get("question", "")).strip()
     plan = payload.get("plan") or {}
-    if not 1 <= len(question) <= 2000 or plan.get("route") not in (set(CATALOG) | {"alerta", "pdf", "correo", "drive", "presentacion", "general"}):
+    if not 1 <= len(question) <= 2000 or plan.get("route") not in (set(CATALOG) | {"alerta", "pdf", "correo", "presentacion", "general"}):
         return jsonify(error="Solicitud no válida."), 400
     issue = semantic_clarification(question)
     if issue:
@@ -1530,7 +1534,7 @@ def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
                     app.logger.warning("No se pudo guardar el nombre solicitado", exc_info=True)
             return {"route": "general", "data_agent": "", "plan": plan,
                     "steps": [{"name": "Router", "detail": "Consulta fuera de los agentes disponibles", "status": "done"}],
-                    "answer": "Puedo ayudarte con Ventas, Aplicación Adhesiva, Expediciones, archivos de Drive, informes, alertas y correos. Indica qué necesitas en uno de esos ámbitos."}
+                    "answer": "Puedo ayudarte con Ventas, Aplicación Adhesiva, Expediciones, informes, presentaciones, alertas y correos. Indica qué necesitas en uno de esos ámbitos."}
         if route != "drive":
             restrict_to_allowed(plan, question, allowed_data_agents(), strict=True)
             route = plan["route"]

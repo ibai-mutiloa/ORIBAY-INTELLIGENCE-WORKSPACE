@@ -17,13 +17,6 @@ function serviceIcon(kind) {
   return svg;
 }
 
-const drivePromptHost = document.querySelector('#intro .prompts');
-if (drivePromptHost) {
-  const drivePrompt = make('button', '', '△   Buscar en Drive');
-  drivePrompt.dataset.prompt = 'Busca mis informes en Google Drive';
-  drivePrompt.onclick = () => { workspaceInput.value = drivePrompt.dataset.prompt; workspaceInput.focus(); };
-  drivePromptHost.append(drivePrompt);
-}
 
 async function showDriveAction(card, data) {
   const drive = data.drive || {}, plan = data.plan || {};
