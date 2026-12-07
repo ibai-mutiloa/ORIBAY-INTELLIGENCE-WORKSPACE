@@ -315,8 +315,14 @@ def previous_chat_source(question, current_id, allowed_agents):
                 agent = item.get("data_agent") or item.get("route")
                 if agent in allowed_agents:
                     context = item.get("context") or {}
+                    original_question = str(context.get("source_question") or "").strip()
+                    turn_question = questions[turn_id].strip()
+                    if original_question and original_question != turn_question:
+                        source_question = (original_question + "; seguimiento: " + turn_question)[:1200]
+                    else:
+                        source_question = turn_question or original_question
                     turns.append({"route": agent, "data_agent": agent,
-                                  "question": context.get("source_question") or questions[turn_id],
+                                  "question": source_question,
                                   "answer": item.get("memory_evidence") or memory_evidence(item),
                                   "created_at": item.get("created_at", ""),
                                   "context": context})
