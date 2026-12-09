@@ -51,7 +51,7 @@ def evaluate(live=False, case_id=None, delay=0, progress=False):
                 plan = _fallback(question, case.get("history"))
                 if selected:
                     plan["data_agent"] = selected
-                    if plan["route"] in CATALOG:
+                    if plan["route"] in CATALOG or plan["route"] == "general":
                         plan["route"] = selected
                     plan["router_mode"] = f"Manual @{selected}"
                 plan = restrict_to_allowed(plan, question, allowed)

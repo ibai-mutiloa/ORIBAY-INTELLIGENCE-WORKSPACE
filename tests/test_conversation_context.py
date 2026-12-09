@@ -64,6 +64,17 @@ class ConversationContextTests(unittest.TestCase):
         with patch("router.Client", return_value=client):
             self.assertEqual(decide(question, history, allowed_agents=["expediciones"])["route"], "expediciones")
 
+    def test_short_logistics_followup_recovers_from_general_model_route(self):
+        history = [{"route": "expediciones", "question": "Albaranes pendientes de noviembre", "answer": "20 pedidos"}]
+        question = "¿Y el mes anterior?"
+        self.assertTrue(needs_previous_turn(question))
+        self.assertEqual(followup_agent(question, history), "expediciones")
+        client = MagicMock()
+        client.models.generate_content.return_value.text = '{"route":"general","data_agent":""}'
+        with patch("router.Client", return_value=client):
+            plan = decide(question, history, allowed_agents=["expediciones"])
+        self.assertEqual((plan["route"], plan["data_agent"]), ("expediciones", "expediciones"))
+
     def test_exw_delay_recommendations_and_manual_mention_use_expeditions(self):
         question = "Analizando el histórico de retrasos en EXW recogidas, qué acciones recomiendas?"
         self.assertEqual(_fallback(question)["route"], "expediciones")

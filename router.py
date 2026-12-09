@@ -31,14 +31,17 @@ EXPLANATION_FOLLOWUP = re.compile(
 CONTEXT_REFERENCE = re.compile(
     r"\b(?:[eé]st[aeos]|es[aeos]|aqu[eé]ll[ao]s?|lo\s+anterior|antes|"
     r"mismo\s+(?:cliente|periodo|an[aá]lisis)|[uú]ltima\s+consulta|y\s+en\s+20\d{2}|"
+    r"(?:y\s+)?(?:el\s+)?mes\s+anterior|(?:y\s+)?para\s+la\s+pieza\s+\d+|"
+    r"(?:dame\s+)?solo\s+los\s+del\s+cliente|ahora\s+haz\s+una\s+tabla|"
+    r"(?:qu[eé]\s+acciones\s+recomiendas\s+con)\s+esos|"
     r"(?:haz|crea|genera|muestra)\s+(?:un\s+)?gr[aá]fic[oa](?:\s+visual)?\s*$)\b",
     re.IGNORECASE)
-EXPLICIT_ADHESIVE = re.compile(r"adhesiv|\b(?:oee|robot(?:es)?|m[aá]quina\s+rb\d+|rb\d+|producci[oó]n|planta|paradas)\b", re.IGNORECASE)
+EXPLICIT_ADHESIVE = re.compile(r"adhesiv|\b(?:oee|robot(?:es)?|m[aá]quinas?|rb\d+|producci[oó]n|planta|paradas)\b", re.IGNORECASE)
 EXPLICIT_SALES = re.compile(
-    r"\b(?:ventas?|facturaci[oó]n|clientes?|pedidos?|previsi[oó]n\s+de\s+ventas?|"
+    r"\b(?:ventas?|vendid[oa]s?|vendimos|vendemos|facturaci[oó]n|facturamos|clientes?|pedidos?|previsi[oó]n\s+(?:de\s+ventas?|comercial)|"
     r"piezas?\s+[\w-]*\d[\w-]*|referencias?\s+m[aá]s\s+vendidas?|"
     r"preveemos\s+vender)\b", re.IGNORECASE)
-SALES_METRICS = re.compile(r"\b(?:ventas?|facturaci[oó]n|facturado|previsi[oó]n\s+de\s+ventas?)\b", re.IGNORECASE)
+SALES_METRICS = re.compile(r"\b(?:ventas?|vendid[oa]s?|vendimos|vendemos|facturaci[oó]n|facturad[oa]s?|facturamos|previsi[oó]n\s+(?:de\s+ventas?|comercial))\b", re.IGNORECASE)
 EXPLICIT_EXPEDITIONS = EXPEDITION_TERMS
 
 
@@ -46,6 +49,8 @@ def explicit_domain(message: str) -> str | None:
     if ((FOLLOWUP_TERMS.search(message) or CONTEXT_REFERENCE.search(message))
             and not SALES_METRICS.search(message) and not EXPLICIT_ADHESIVE.search(message)
             and not EXPEDITION_TERMS.search(message)):
+        return None
+    if re.search(r"\b(?:dame\s+)?solo\s+los\s+del\s+cliente\b", message, re.IGNORECASE):
         return None
     if EXPEDITION_TERMS.search(message) and not SALES_METRICS.search(message) and not EXPLICIT_ADHESIVE.search(message):
         return "expediciones"
@@ -279,7 +284,7 @@ def decide(message: str, history: list | None = None, allowed_agents: list | Non
         inherited = followup_agent(message, safe_history)
         if inherited:
             result["data_agent"] = inherited
-            if result["route"] in CATALOG or EXPLANATION_FOLLOWUP.search(message):
+            if result["route"] in CATALOG or result["route"] == "general" or EXPLANATION_FOLLOWUP.search(message):
                 result["route"] = inherited
         if (intent == "consulta" and safe_history and
                 (FOLLOWUP_TERMS.search(message) or CONTEXT_REFERENCE.search(message)) and

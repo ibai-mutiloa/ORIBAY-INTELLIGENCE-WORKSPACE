@@ -363,10 +363,12 @@ def needs_previous_turn(question):
         return True
     if re.match(r"\s*(?:solo|[uú]nicamente|filtra|limita|quita|excluye|incluye|y\s+en)\b", question, re.IGNORECASE):
         return True
+    if re.match(r"\s*¿?\s*(?:(?:y\s+)?(?:el\s+)?mes\s+anterior|(?:y\s+)?para\s+la\s+pieza\s+\d+|dame\s+solo\s+los\s+del\s+cliente|ahora\s+haz\s+una\s+tabla)\b", question, re.IGNORECASE):
+        return True
     if re.fullmatch(r"\s*(?:haz|crea|genera|muestra)\s+(?:un\s+)?gr[aá]fic[oa](?:\s+visual)?\s*", question, re.IGNORECASE):
         return True
     return bool(re.search(
-        r"\b(?:[eé]st[aeos]|es[aeos]|aqu[eé]ll[ao]s?|anteriores?|[uú]ltim[ao]s?\s+consultas?|"
+        r"\b(?:[eé]st[aeos]|es[aeos]|estos|estas|esos|esas|aqu[eé]ll[ao]s?|anteriores?|[uú]ltim[ao]s?\s+consultas?|"
         r"lo\s+anterior|mismo\s+(?:cliente|periodo|an[aá]lisis)|"
         r"siguiendo|contin[uú]a|sobre\s+eso|"
         r"vimos\s+antes|estos\s+datos|esas\s+cifras|ese\s+top|"
