@@ -72,7 +72,7 @@ function renderSpaceSummary(){
  const navCount=document.querySelector('#space-nav-count');if(navCount)navCount.textContent=counts.all?String(counts.all):'';
  const summary=document.querySelector('#space-summary');summary.replaceChildren();
  const recent=libraryItems[0];
- const cards=[['✦',String(counts.all),'Elementos guardados'],['◷',String(counts.alert),'Avisos personales'],['▤',String(counts.document),'Informes listos'],['↻',recent?new Date(recent.created_at).toLocaleDateString('es-ES',{day:'numeric',month:'short'}):'—','Actividad reciente']];
+ const cards=[['✦',String(counts.all),'Elementos guardados'],['▤',String(counts.document),'Informes listos'],['↻',recent?new Date(recent.created_at).toLocaleDateString('es-ES',{day:'numeric',month:'short'}):'—','Actividad reciente']];
  for(const [icon,value,label] of cards){const tile=make('div','space-stat');tile.append(make('span','space-stat-icon',icon),make('strong','',value),make('small','',label));summary.append(tile)}
 }
 function makePreviewButton(card,item,label){const button=make('button','library-action',label);button.type='button';button.onclick=async()=>{
@@ -101,7 +101,7 @@ function renderLibrary(){
  const query=libraryQuery.toLocaleLowerCase('es');
  const visible=libraryItems.filter(item=>(activeFilter==='all'||item.type===activeFilter)&&(!query||[item.title,item.summary,item.question,typeNames[item.type]].join(' ').toLocaleLowerCase('es').includes(query)));
  libraryList.replaceChildren();
- if(!visible.length){const empty=make('div','library-empty');empty.append(make('span','library-empty-icon',query?'⌕':'✦'),make('strong','',query?'No encontramos coincidencias':'Tu espacio está listo para empezar'),make('p','',query?'Prueba con otro término.':'Tus análisis están en sus conversaciones. Aquí aparecerán los avisos, informes y correos que guardes.'));libraryList.append(empty);return}
+ if(!visible.length){const empty=make('div','library-empty');empty.append(make('span','library-empty-icon',query?'⌕':'✦'),make('strong','',query?'No encontramos coincidencias':'Tu espacio está listo para empezar'),make('p','',query?'Prueba con otro término.':'Tus análisis están en sus conversaciones. Aquí aparecerán los informes y correos que guardes.'));libraryList.append(empty);return}
  for(const [index,item] of visible.entries()){
   const card=make('article','library-card');card.style.setProperty('--card-order',index);
   const top=make('div','library-card-top'),kind=make('span','library-kind',typeIcons[item.type]+'  '+(typeNames[item.type]||item.type));
@@ -129,7 +129,7 @@ function renderLibrary(){
 }
 async function loadLibrary(){
  libraryList.replaceChildren(make('p','notice','Reuniendo tu espacio…'));
- try{const data=await getLibrary('/api/library');libraryItems=(data.items||[]).filter(item=>item.type!=='analysis');renderSpaceSummary();renderLibrary()}
+ try{const data=await getLibrary('/api/library');libraryItems=(data.items||[]).filter(item=>item.type!=='analysis'&&item.type!=='alert');renderSpaceSummary();renderLibrary()}
  catch(error){libraryList.replaceChildren(make('div','library-empty',error.message))}
 }
 function showView(view){

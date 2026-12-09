@@ -1540,7 +1540,7 @@ def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
                     app.logger.warning("No se pudo guardar el nombre solicitado", exc_info=True)
             return {"route": "general", "data_agent": "", "plan": plan,
                     "steps": [{"name": "Router", "detail": "Consulta fuera de los agentes disponibles", "status": "done"}],
-                    "answer": "Puedo ayudarte con Ventas, Aplicación Adhesiva, Expediciones, informes, alertas y correos. Indica qué necesitas en uno de esos ámbitos."}
+                    "answer": "Puedo ayudarte con Ventas, Aplicación Adhesiva, Expediciones, informes y correos. Indica qué necesitas en uno de esos ámbitos."}
         if route != "drive":
             restrict_to_allowed(plan, question, allowed_data_agents(), strict=True)
             route = plan["route"]
@@ -1551,10 +1551,7 @@ def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
         plan.setdefault("user_request", question)
         steps = [{"name": "Router", "detail": f"Ruta elegida: {route} · {plan['router_mode']}", "status": "done"}]
         if route == "alerta":
-            if data_agent != "ventas":
-                raise ValueError(f"Las alertas de {CATALOG[data_agent]['name']} aún no están configuradas. No se guardó ninguna regla.")
-            steps.append({"name": "Regla", "detail": "Revisando métrica, periodo, umbral y frecuencia", "status": "done"})
-            return dict(route=route, plan=plan, steps=steps, answer=plan.get("clarification") if plan.get("needs_clarification") else "Regla preparada. Revísala antes de guardarla.")
+            raise ValueError("Los avisos automáticos están temporalmente desactivados.")
         if route == "drive":
             steps.append({"name": "Drive", "detail": "Consultando tus archivos", "status": "done"})
             if not drive_is_connected(current_owner()):
@@ -1857,6 +1854,8 @@ def pdf():
 @app.get("/api/library")
 def library_list():
     kind = request.args.get("type", "")
+    if kind == "alert":
+        return jsonify(items=[])
     query = firestore.Client(project=PROJECT).collection("oribay_library").where("owner", "==", current_owner())
     if kind in ("analysis", "document", "email", "alert"):
         query = query.where("type", "==", kind)
@@ -1865,23 +1864,12 @@ def library_list():
         item = doc.to_dict()
         if item.get("deleted"):
             continue
+        if item.get("type") == "alert":
+            continue
         payload = item.get("payload") or {}
         items.append({"id": doc.id, "type": item.get("type"), "title": item.get("title"),
                       "created_at": item.get("created_at"), "summary": payload.get("answer", payload.get("summary", payload.get("body", "")))[:280],
                       "question": payload.get("question", ""), "downloadable": bool(item.get("object_path")), "alert_id": payload.get("alert_id", ""), "status": payload.get("status", "")})
-    if kind in ("", "alert"):
-        represented = {item.get("alert_id") for item in items if item.get("alert_id")}
-        alerts = firestore.Client(project=PROJECT).collection("oribay_alert_drafts").where("owner", "==", current_owner()).stream()
-        for alert_doc in alerts:
-            alert = alert_doc.to_dict()
-            if alert.get("status") == "deleted" or alert_doc.id in represented:
-                continue
-            rule = alert.get("rule", {})
-            items.append({"id": alert_doc.id, "alert_id": alert_doc.id, "type": "alert",
-                          "title": f"{rule.get('alert_metric','Alerta')} {rule.get('alert_operator','')} {rule.get('alert_threshold','')}",
-                          "created_at": alert.get("created_at", ""),
-                          "summary": f"{rule.get('alert_period','')} · {rule.get('alert_frequency','')}",
-                          "question": "", "downloadable": False, "status": alert.get("status", "draft")})
     items.sort(key=lambda item: item.get("created_at", ""), reverse=True)
     return jsonify(items=items[:200])
 
@@ -2020,6 +2008,12 @@ def branded_email_html(subject, body):
       <div>{content}</div></td></tr>
       <tr><td style="border-top:1px solid #e8edf4;padding:16px 30px;font-size:11px;line-height:1.5;color:#8794a5">Mensaje preparado con Oribay Intelligence</td></tr>
       </table></td></tr></table></body></html>"""
+
+
+@app.before_request
+def alerts_temporarily_disabled():
+    if request.path.startswith("/api/alerts"):
+        return jsonify(error="Los avisos automáticos están temporalmente desactivados."), 503
 
 
 @app.post("/api/alerts")
