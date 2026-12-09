@@ -72,6 +72,11 @@
   let accessibleAgents = [];
   let agentCatalog = [];
   let agentMode = localStorage.getItem('oribay-agent-mode') === 'manual' ? 'manual' : 'auto';
+  let lastManualAgent = localStorage.getItem('oribay-last-manual-agent') || '';
+  function restoreManualAgent() {
+    workspaceInput.value = agentMode === 'manual' && accessibleAgents.includes(lastManualAgent)
+      ? `@${lastManualAgent} ` : '';
+  }
   const modeButton = document.createElement('button');
   modeButton.type = 'button';
   modeButton.className = 'agent-mode-button';
@@ -131,6 +136,7 @@
   modeButton.addEventListener('click', () => {
     agentMode = agentMode === 'auto' ? 'manual' : 'auto';
     if (agentMode === 'auto') workspaceInput.value = workspaceInput.value.replace(/^\s*@[a-z][a-z0-9_-]*\s*/i, '');
+    else if (!workspaceInput.value.trim()) restoreManualAgent();
     localStorage.setItem('oribay-agent-mode', agentMode);
     renderAgentMode();
   });
@@ -401,6 +407,7 @@
     workspaceInput.required = true;
     activeId = null;
     activeTitle = '';
+    restoreManualAgent();
     titleElement.textContent = 'Nuevo chat';
     workspaceChat.hidden = false;
     libraryView.hidden = true;
@@ -517,6 +524,9 @@
       const data = await api(`/api/conversations/${encodeURIComponent(id)}`);
       activeId = data.id;
       activeTitle = data.title || 'Nuevo chat';
+      const lastMention = [...(data.messages || [])].reverse().find(item => item.kind === 'user' && /^\s*@[a-z][a-z0-9_-]+\s/i.test(item.question || ''));
+      const conversationAgent = lastMention?.question?.match(/^\s*@([a-z][a-z0-9_-]+)\s/i)?.[1]?.toLowerCase();
+      workspaceInput.value = agentMode === 'manual' && accessibleAgents.includes(conversationAgent) ? `@${conversationAgent} ` : '';
       titleElement.textContent = activeTitle;
       workspaceChat.replaceChildren();
       let previousQuestion = '';
@@ -556,6 +566,11 @@
       return;
     }
     workspaceInput.setCustomValidity('');
+    const sentAgent = question.match(/^@([a-z][a-z0-9_-]+)\s/i)?.[1]?.toLowerCase();
+    if (agentMode === 'manual' && accessibleAgents.includes(sentAgent)) {
+      lastManualAgent = sentAgent;
+      localStorage.setItem('oribay-last-manual-agent', sentAgent);
+    }
     document.querySelector('#intro')?.remove();
     const selectedFile = pendingFile;
     const userBubble = make('div', 'msg user', question);
@@ -631,6 +646,7 @@
         card.append(details);
       }
       await refreshHistory();
+      if (!workspaceInput.value && !selectedFile) restoreManualAgent();
     } catch (error) {
       if (selectedFile) workspaceInput.value = question;
       setStage(router, 'error', 'No se pudo completar la solicitud');
