@@ -13,7 +13,7 @@ ADHESIVE_TERMS = re.compile(r"adhesiv|\b(?:oee|robot(?:es)?|m[aá]quinas?|rb\d+|
 EXPEDITION_TERMS = re.compile(
     r"log[ií]stic|expedici[oó]n|carga\s+viva|"
     r"\b(?:env[ií]os?|albaranes?|transportistas?|entregas?|trazabilidad|tracking|picking|lotes?|"
-    r"retrasad[oa]s?|urgencias?|muelle|stock|inventario|cuarentena)\b|"
+    r"retrasad[oa]s?|retrasos?|recogid[ao]s?|exw|urgencias?|muelle|stock|inventario|cuarentena)\b|"
     r"\bpedidos?\b.{0,60}\bvencid[oa]s?\b|\bvencid[oa]s?\b.{0,60}\bpedidos?\b|"
     r"\b(?:fecha|salida)\s+prevista\s+de\s+salida\b|\bfase\s+operativa\b|"
     r"\bpendiente(?:s)?\s+de\s+recepci[oó]n\b",
@@ -24,7 +24,7 @@ FOLLOWUP_TERMS = re.compile(r"\b(?:que\s+(?:has|hab[ií]as|hemos)\s+(?:considera
                             r"sobre\s+(?:eso|esto)|lo\s+anterior)\b", re.IGNORECASE)
 EXPLANATION_FOLLOWUP = re.compile(
     r"\b(?:por\s+qu[eé]|porque|explica(?:me|r)?)\b.{0,120}\b(?:me\s+(?:dijiste|diste|respondiste)|"
-    r"respuesta|[uú]nic[ao]|s[oó]lo|solo|antes|contradicci[oó]n|error)\b|"
+    r"me\s+has\s+dado|respuesta|[uú]nic[ao]|s[oó]lo|solo|antes|contradicci[oó]n|error)\b|"
     r"\bme\s+(?:dijiste|diste|respondiste)\b.{0,100}\b(?:antes|[uú]nic[ao]|s[oó]lo|solo|mal|incorrect[ao])\b|"
     r"\bpor\s+qu\s*[eé]\b.{0,160}\b(?:me\s+has\s+dado|has\s+puesto|aparece|muestra)\b.{0,160}\b(?:porcentaj\w*|s[ií]mbolo|euros?)\b",
     re.IGNORECASE)
@@ -316,7 +316,7 @@ def decide(message: str, history: list | None = None, allowed_agents: list | Non
         result["router_mode"] = "Gemini + reglas" if repaired_route else "Gemini"
         if forced_agent:
             result["data_agent"] = forced_agent
-            if result["route"] in CATALOG:
+            if result["route"] in CATALOG or result["route"] == "general":
                 result["route"] = forced_agent
             result["router_mode"] = f"Manual @{forced_agent}"
         return restrict_to_allowed(result, message, allowed_agents)
@@ -327,7 +327,7 @@ def decide(message: str, history: list | None = None, allowed_agents: list | Non
         result = _fallback(message, history)
         if forced_agent:
             result["data_agent"] = forced_agent
-            if result["route"] in CATALOG:
+            if result["route"] in CATALOG or result["route"] == "general":
                 result["route"] = forced_agent
             result["router_mode"] = f"Manual @{forced_agent}"
         return restrict_to_allowed(result, message, allowed_agents)
