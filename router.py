@@ -417,7 +417,8 @@ def answer_general(question: str, history: list[dict] | None = None, memories: l
     return answer
 
 
-def draft_business_email(user_request: str, verified_answer: str, suggested_subject: str = "", data_agent="ventas") -> dict:
+def draft_business_email(user_request: str, verified_answer: str, suggested_subject: str = "", data_agent="ventas",
+                         personal_facts: list[str] | None = None) -> dict:
     """Turn verified sales output into a concise, editable business email."""
     try:
         token = os.environ.get("ORIBAY_TEST_ACCESS_TOKEN")
@@ -425,11 +426,13 @@ def draft_business_email(user_request: str, verified_answer: str, suggested_subj
                         credentials=Credentials(token=token) if token else None)
         response = client.models.generate_content(
             model=os.environ.get("ORIBAY_ROUTER_MODEL", "gemini-2.5-flash"),
-            contents=json.dumps({"request": user_request[:2000], "verified_agent_response": verified_answer[:10000], "data_agent": data_agent, "subject_hint": suggested_subject[:250]}, ensure_ascii=False),
+            contents=json.dumps({"request": user_request[:2000], "verified_agent_response": verified_answer[:10000],
+                                 "data_agent": data_agent, "subject_hint": suggested_subject[:250],
+                                 "personal_preferences": (personal_facts or [])[:10]}, ensure_ascii=False),
             config=types.GenerateContentConfig(
                 system_instruction=("Redacta un correo profesional y natural en español de España. Devuelve SOLO JSON con subject y body. "
                                     "Usa exclusivamente los hechos y cifras del texto verificado, no inventes nada, no menciones SQL ni la IA. "
-                                    "Escribe las cifras con convención española: punto para millares y coma para decimales (por ejemplo, 2.083.849,69 €); "
+                                    "Aplica solo las preferencias personales incluidas en personal_preferences cuando sean pertinentes; "
                                     "usa € con formato claro, fechas en español y conserva sin cambios los identificadores alfanuméricos como AC032. "
                                     "No cambies el valor numérico ni recalcules cifras. "
                                     "Incluye saludo y cierre breve. Presenta las cifras con claridad; evita markdown y tablas Markdown."),

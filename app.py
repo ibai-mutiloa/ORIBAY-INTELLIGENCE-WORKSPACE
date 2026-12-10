@@ -871,6 +871,7 @@ def query_agent(question: str, user: str = None, display_question: str = "", con
     except Exception:
         app.logger.warning("No se pudo recuperar el perfil personal", exc_info=True)
         personal_facts = []
+    g.personal_facts = personal_facts
     preferences = "\n".join(f"- {fact}" for fact in personal_facts[:10]) or "Ninguna preferencia personal recuperada."
     question = (f"{question}\n\nPerfil exclusivo del usuario autenticado ({owner}). "
                 "Aplica solo las preferencias pertinentes de este perfil. No apliques preferencias personales "
@@ -1623,8 +1624,7 @@ def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
                               "Si se pide un OEE global de una máquina y periodo, usa la definición agregada del glosario; "
                               "no sustituyas ese valor por una lista de OEE por referencia. "
                               "Si no hay valor agregado verificable, indícalo expresamente.")
-        data_question += (" Presenta las cifras con formato de España: punto para separar millares y coma para decimales "
-                          "(por ejemplo, 2.083.849,69 €); conserva exactamente identificadores como AC032 y no cambies ni recalcules valores.")
+        data_question += " Conserva exactamente los identificadores como AC032 y no cambies ni recalcules valores."
         if route in ("pdf", "presentacion"):
             data_question += (
                 " Devuelve un análisis detallado y verificable para un informe ejecutivo: identifica "
@@ -1703,7 +1703,8 @@ def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
         elif route == "correo":
             steps.append({"name": "Gmail", "detail": "Mensaje preparado para revisión; todavía no se ha enviado", "status": "done"})
             recipient = resolve_email_recipient(plan.get("recipient")) or current_owner()
-            draft = draft_business_email(question, data.get("answer", ""), plan.get("subject") or "", data_agent=data_agent)
+            draft = draft_business_email(question, data.get("answer", ""), plan.get("subject") or "",
+                                         data_agent=data_agent, personal_facts=getattr(g, "personal_facts", []))
             data["email"] = {"to": recipient, **draft, "sender": current_owner()}
         return dict(route=route, data_agent=data_agent, plan=plan, steps=steps, **data)
 
