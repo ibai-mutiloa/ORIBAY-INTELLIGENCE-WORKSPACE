@@ -1,0 +1,40 @@
+#theme-toggle{flex:none;padding:8px 11px;border:1px solid var(--oribay-border);border-radius:6px;background:#fff;color:var(--oribay-blue);font:600 12px Roboto,Arial,sans-serif;cursor:pointer}
+#theme-toggle:hover{background:var(--oribay-blue-light)}
+#theme-toggle:focus-visible{outline:2px solid #6fa8ff;outline-offset:2px}
+html[data-theme="dark"]{--oribay-blue:#7fb0ff;--oribay-blue-dark:#dbe8ff;--oribay-blue-light:#183658;--oribay-gray-bg:#101827;--oribay-border:#34445c;--oribay-input-border:#59708d;--oribay-text-main:#ecf2fb;--oribay-text-muted:#b1c2d8;color-scheme:dark}
+html[data-theme="dark"] body,html[data-theme="dark"] main,html[data-theme="dark"] .chat,html[data-theme="dark"] #library-view{background:#101827;color:#ecf2fb}
+html[data-theme="dark"] aside{background:#081b35;border-color:#264469;color:#e5efff}
+html[data-theme="dark"] nav .active,html[data-theme="dark"] .conversation-row:hover,html[data-theme="dark"] .conversation-row.active{background:#214b80}
+html[data-theme="dark"] .conversation-meta,html[data-theme="dark"] .sidefoot,html[data-theme="dark"] .history-empty{color:#b4c8e3}
+html[data-theme="dark"] main>header{background:#142033;border-color:#34445c;color:#ecf2fb}
+html[data-theme="dark"] main>header span{background:#20324a;color:#c5d5eb;border-color:#526885}
+html[data-theme="dark"] main>header strong,html[data-theme="dark"] .intro h1,html[data-theme="dark"] .answer-heading,html[data-theme="dark"] .analysis-title{color:#e2ecff}
+html[data-theme="dark"] #theme-toggle,html[data-theme="dark"] #bq-connect,html[data-theme="dark"] #bq-connect.connected{background:#20324a;color:#e2edff;border-color:#526885}
+html[data-theme="dark"] #theme-toggle:hover,html[data-theme="dark"] #bq-connect:hover{background:#2b4668}
+html[data-theme="dark"] .msg.bot,html[data-theme="dark"] .prompts button,html[data-theme="dark"] .composer form,html[data-theme="dark"] .tool-stage,html[data-theme="dark"] .review-card,html[data-theme="dark"] .library-card,html[data-theme="dark"] .space-stat,html[data-theme="dark"] .library-empty,html[data-theme="dark"] .space-hero,html[data-theme="dark"] .space-hero button,html[data-theme="dark"] .library-filters button,html[data-theme="dark"] .space-search{background:#1b2a40;color:#ecf2fb;border-color:#3a4f6b;box-shadow:none}
+html[data-theme="dark"] .msg.user{background:#233e63;color:#f2f7ff;border-color:#4b6a95}
+html[data-theme="dark"] .composer{background:linear-gradient(transparent,#101827 27%)}
+html[data-theme="dark"] .composer textarea,html[data-theme="dark"] .space-search input{background:transparent;color:#f0f5ff}
+html[data-theme="dark"] textarea::placeholder,html[data-theme="dark"] input::placeholder{color:#a7bad3}
+html[data-theme="dark"] .intro p,html[data-theme="dark"] .space-hero p:not(.eyebrow),html[data-theme="dark"] .tool-stage small,html[data-theme="dark"] .notice,html[data-theme="dark"] .library-summary,html[data-theme="dark"] .library-question,html[data-theme="dark"] .space-stat small,html[data-theme="dark"] .email-hint{color:#bdcce0}
+html[data-theme="dark"] .tool-stage strong,html[data-theme="dark"] .library-card h3,html[data-theme="dark"] .space-stat strong,html[data-theme="dark"] .space-hero h1{color:#e7f0ff}
+html[data-theme="dark"] .tool-stage.running{background:#233b5b;border-color:#6a93c6}
+html[data-theme="dark"] .tool-stage.error{background:#482a35;border-color:#a76570}
+html[data-theme="dark"] .tool-stage.done .orb{background:#244a3b;color:#b5f3d0}
+html[data-theme="dark"] .data-table-wrap,html[data-theme="dark"] .data-table td,html[data-theme="dark"] .email-preview,html[data-theme="dark"] .drive-preview{background:#19283d;color:#e7effb;border-color:#3a4f6b}
+html[data-theme="dark"] .data-table tbody tr:nth-child(even){background:#24354e}
+html[data-theme="dark"] .data-table th{background:#23518f;color:#fff}
+html[data-theme="dark"] .data-table-details,html[data-theme="dark"] .data-table-details>summary{background:#19283d;color:#e5efff;border-color:#3a4f6b}
+html[data-theme="dark"] .chart{background:#fff;color:#1e293b;border-color:#53657d}
+html[data-theme="dark"] .space-hero{background:#1b2a40}
+html[data-theme="dark"] .space-stat-icon,html[data-theme="dark"] .library-kind,html[data-theme="dark"] .library-empty-icon,html[data-theme="dark"] .route-pill{background:#274467;color:#d9eaff}
+html[data-theme="dark"] .library-filters button.selected,html[data-theme="dark"] .library-action,html[data-theme="dark"] .actions button{background:#2a4567;color:#e5f0ff;border-color:#607b9e}
+html[data-theme="dark"] .library-filters button span,html[data-theme="dark"] .library-status{background:#344963;color:#e0eaf8}
+html[data-theme="dark"] .library-actions,html[data-theme="dark"] .library-preview{border-color:#3a4f6b}
+html[data-theme="dark"] .email-field,html[data-theme="dark"] .email-field input,html[data-theme="dark"] .email-field textarea,html[data-theme="dark"] .email-field select,html[data-theme="dark"] .alert-rule-field input,html[data-theme="dark"] .alert-rule-field select,html[data-theme="dark"] .alert-setting input,html[data-theme="dark"] .alert-setting select{background:#18283d;color:#eaf1fc;border-color:#59708d}
+html[data-theme="dark"] .agent-mode-button,html[data-theme="dark"] .attach-button,html[data-theme="dark"] .agent-mention-option{background:#233b5b;color:#e5f0ff;border-color:#607b9e}
+html[data-theme="dark"] .composer form button.agent-mode-button,html[data-theme="dark"] .composer form button.attach-button,html[data-theme="dark"] .composer form button.agent-mention-option,html[data-theme="dark"] .composer form button.agent-mention-option:hover{background:#233b5b;color:#e5f0ff;border-color:#607b9e}
+html[data-theme="dark"] .composer form button#send{background:#285ba0;color:#fff}
+html[data-theme="dark"] .composer form button#send:hover{background:#3473c2}
+html[data-theme="dark"] .agent-mention-menu,html[data-theme="dark"] .file-chip{background:#1b2a40;color:#e7effb;border-color:#4a607d}
+@media(max-width:720px){#theme-toggle{width:37px;min-width:37px;padding:7px 0}.theme-label{display:none}.theme-icon{font-size:17px}html[data-theme="dark"] .sidebar-backdrop{background:#050a14a8}}
