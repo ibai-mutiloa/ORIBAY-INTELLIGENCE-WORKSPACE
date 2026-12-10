@@ -15,11 +15,18 @@ def _client():
 
 def retrieve(owner, query):
     client, parent = _client()
+    user_id = owner.strip().lower()
     # Scope matching is exact and case-sensitive; normalize the login email.
     results = client.memory_banks.memories.retrieve(
-        name=parent, scope={"user_id": owner.strip().lower()}
+        name=parent, scope={"user_id": user_id}
     ).page
-    facts = [getattr(getattr(item, "memory", None), "fact", "") for item in results]
+    facts = []
+    for item in results:
+        memory = getattr(item, "memory", None)
+        scope = getattr(memory, "scope", None)
+        if scope is not None and dict(scope).get("user_id") != user_id:
+            continue
+        facts.append(getattr(memory, "fact", ""))
     return [str(fact)[:500] for fact in facts if fact][:20]
 
 

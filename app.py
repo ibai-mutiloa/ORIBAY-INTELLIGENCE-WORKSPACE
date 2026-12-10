@@ -866,6 +866,16 @@ def query_agent(question: str, user: str = None, display_question: str = "", con
         raise UserBigQueryAuthError("No se pudo identificar la cuenta para consultar BigQuery.")
     if agent not in allowed_data_agents():
         raise AgentAccessDenied("Tu cuenta no tiene acceso al agente de datos solicitado.")
+    try:
+        personal_facts = long_term_memory.retrieve(owner, question)
+    except Exception:
+        app.logger.warning("No se pudo recuperar el perfil personal", exc_info=True)
+        personal_facts = []
+    preferences = "\n".join(f"- {fact}" for fact in personal_facts[:10]) or "Ninguna preferencia personal recuperada."
+    question = (f"{question}\n\nPerfil exclusivo del usuario autenticado ({owner}). "
+                "Aplica solo las preferencias pertinentes de este perfil. No apliques preferencias personales "
+                "de otros usuarios ni cambies hechos de las fuentes de datos:\n"
+                f"{preferences}")[:5000]
     result = query_data_agent_as_user(owner, question, display_question, history=conversation_history, agent=agent)
     if not result.get("answer") and not result.get("charts") and not result.get("tables"):
         app.logger.error("Respuesta MCP del agente sin artefactos reconocibles")
@@ -1464,10 +1474,13 @@ def ask():
         if cross_source:
             result.setdefault("steps", []).insert(0, {"name": "Memoria",
                 "detail": "Contexto recuperado de tu chat: " + cross_source["title"][:120], "status": "done"})
-        try:
-            long_term_memory.generate(current_owner(), question, result.get("answer", ""))
-        except Exception:
-            app.logger.warning("No se pudieron guardar recuerdos personales", exc_info=True)
+        if re.search(r"\b(?:prefiero|quiero\s+que\s+siempre|recuerda\s+que|guarda\s+(?:que|mi\s+preferencia)|a\s+partir\s+de\s+ahora)\b",
+                     clean_question, re.IGNORECASE):
+            try:
+                long_term_memory.generate(current_owner(), clean_question,
+                                          "El usuario ha expresado esta preferencia personal.")
+            except Exception:
+                app.logger.warning("No se pudieron guardar recuerdos personales", exc_info=True)
         if conversation_ref:
             save_conversation_result(conversation_ref, question, result, turn_id=turn_id)
             result["conversation_id"] = conversation_id

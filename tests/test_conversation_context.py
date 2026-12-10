@@ -3,12 +3,38 @@ from unittest.mock import MagicMock, patch
 
 from app import (app, bounded_conversation_artifacts, conversation_recent_agent_turns, cross_agent_reference_missing, exceeds_requested_top,
                  focused_prior_answer, followup_source, memory_evidence, missing_report_evidence,
-                 needs_previous_turn, reconcile_logistics_summary, reconcile_top_two_share,
+                 needs_previous_turn, query_agent, reconcile_logistics_summary, reconcile_top_two_share,
                  save_conversation_result, updated_scope)
 from router import decide, followup_agent, requested_intent, _fallback
 
 
 class ConversationContextTests(unittest.TestCase):
+    def test_agent_profile_uses_authenticated_user_scope(self):
+        from flask import g
+        with app.test_request_context("/"):
+            g.user_email = "ibai.mutiloa@oribay.com"
+            with patch("app.allowed_data_agents", return_value=["ventas"]), \
+                 patch("app.long_term_memory.retrieve", return_value=["El usuario se llama Ibai."]) as retrieve, \
+                 patch("app.query_data_agent_as_user", return_value={"answer": "Datos correctos"}) as query:
+                query_agent("Facturación de la pieza 191")
+            retrieve.assert_called_once_with("ibai.mutiloa@oribay.com", "Facturación de la pieza 191")
+            self.assertIn("El usuario se llama Ibai.", query.call_args.args[1])
+            self.assertNotIn("lander.fraga", query.call_args.args[1])
+
+    def test_memory_retrieval_discards_other_user_scope(self):
+        from types import SimpleNamespace
+        import long_term_memory
+        client = MagicMock()
+        client.memory_banks.memories.retrieve.return_value.page = [
+            SimpleNamespace(memory=SimpleNamespace(scope={"user_id": "lander.fraga@oribay.com"}, fact="Excluir OTROS")),
+            SimpleNamespace(memory=SimpleNamespace(scope={"user_id": "ibai.mutiloa@oribay.com"}, fact="Llamarme Ibai")),
+        ]
+        with patch("long_term_memory._client", return_value=(client, "memory-bank")):
+            facts = long_term_memory.retrieve("IBAI.MUTILOA@ORIBAY.COM", "ventas")
+        self.assertEqual(facts, ["Llamarme Ibai"])
+        self.assertEqual(client.memory_banks.memories.retrieve.call_args.kwargs["scope"],
+                         {"user_id": "ibai.mutiloa@oribay.com"})
+
     def test_logistics_summary_corrects_contradicted_share(self):
         answer = ("14 pedidos acumulan 58.248 unidades. "
                   "Documentado, concentrando más del 90 % de las unidades totales (51.962 unidades).")
