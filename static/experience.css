@@ -15,8 +15,9 @@ main>header{position:absolute;z-index:3;top:0;left:0;right:0}
 .msg{min-width:0;max-width:100%}
 .bot{overflow:hidden;overflow-wrap:anywhere}
 .chart{width:100%;max-width:100%;min-width:0;min-height:340px;overflow-x:auto;overflow-y:hidden;padding:12px}
-.chart .vega-embed,.chart .vega-embed details{width:100%;max-width:100%!important}
-.chart svg,.chart canvas{display:block;max-width:100%!important;height:auto}
+.chart .vega-embed{width:max-content;max-width:none!important}
+.chart .vega-embed details{max-width:none!important}
+.chart svg,.chart canvas{display:block;max-width:none!important}
 .table,.answer,.email{max-width:100%;overflow-wrap:anywhere}
 .answer-paragraph{margin:0 0 1em;white-space:pre-line;line-height:1.65}
 .answer-paragraph:last-child{margin-bottom:0}
