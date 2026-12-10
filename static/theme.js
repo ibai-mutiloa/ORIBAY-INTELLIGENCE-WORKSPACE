@@ -4,8 +4,8 @@
   function apply(theme) {
     root.dataset.theme = theme;
     root.style.colorScheme = theme;
-    button.querySelector('.theme-icon').textContent = theme === 'dark' ? '☀' : '☾';
-    button.querySelector('.theme-label').textContent = theme === 'dark' ? 'Claro' : 'Oscuro';
+    button.querySelector('.theme-icon').textContent = theme === 'dark' ? '🌥' : '☀';
+    button.querySelector('.theme-label').textContent = theme === 'dark' ? 'Modo oscuro' : 'Modo claro';
     button.setAttribute('aria-label', theme === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro');
     button.setAttribute('aria-pressed', String(theme === 'dark'));
   }
