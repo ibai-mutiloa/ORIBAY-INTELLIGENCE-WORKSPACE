@@ -1552,9 +1552,12 @@ def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
                             "answer": answer}
                 except Exception:
                     app.logger.warning("No se pudo guardar el nombre solicitado", exc_info=True)
+            available_names = [CATALOG[key]["name"] for key in allowed_data_agents() if key in CATALOG]
+            answer = (f"Puedo ayudarte con {', '.join(available_names)}, informes y correos. Indica qué necesitas en uno de esos ámbitos."
+                      if available_names else "No hay agentes de datos disponibles para tu cuenta. Conecta Google o consulta tus permisos de acceso.")
             return {"route": "general", "data_agent": "", "plan": plan,
                     "steps": [{"name": "Router", "detail": "Consulta fuera de los agentes disponibles", "status": "done"}],
-                    "answer": "Puedo ayudarte con Ventas, Aplicación Adhesiva, Expediciones, informes y correos. Indica qué necesitas en uno de esos ámbitos."}
+                    "answer": answer}
         if route != "drive":
             restrict_to_allowed(plan, question, allowed_data_agents(), strict=True)
             route = plan["route"]

@@ -55,6 +55,14 @@ class GeneralAndPreviewTests(unittest.TestCase):
         self.assertIn("Puedo ayudarte con Ventas", response.json["answer"])
         query_agent.assert_not_called()
 
+    def test_router_help_lists_only_accessible_agents(self):
+        with patch("app.allowed_data_agents", return_value=["desarrollos"]), \
+             patch("app.decide", return_value={"route": "general", "data_agent": "", "router_mode": "Gemini"}):
+            response = app.test_client().post("/api/ask", json={"question": "Qué puedes hacer?"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Desarrollos", response.json["answer"])
+        self.assertNotIn("Expediciones", response.json["answer"])
+
     def test_general_history_stops_at_agent_turn(self):
         ref = MagicMock()
         chronological = [
