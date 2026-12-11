@@ -247,6 +247,8 @@ def _fallback(message: str, history: list | None = None) -> dict:
 
 def decide(message: str, history: list | None = None, allowed_agents: list | None = None,
            forced_agent: str | None = None) -> dict:
+    if requested_intent(message) == "alerta":
+        return paused_alert_plan()
     token = os.environ.get("ORIBAY_TEST_ACCESS_TOKEN")
     try:
         client = Client(vertexai=True, project="aad-analitica-oee", location="global",
@@ -331,6 +333,8 @@ def decide(message: str, history: list | None = None, allowed_agents: list | Non
             if result["route"] in CATALOG or result["route"] == "general":
                 result["route"] = forced_agent
             result["router_mode"] = f"Manual @{forced_agent}"
+        if result.get("route") == "alerta":
+            return paused_alert_plan()
         return restrict_to_allowed(result, message, allowed_agents)
     except AgentAccessDenied:
         raise
@@ -342,7 +346,14 @@ def decide(message: str, history: list | None = None, allowed_agents: list | Non
             if result["route"] in CATALOG or result["route"] == "general":
                 result["route"] = forced_agent
             result["router_mode"] = f"Manual @{forced_agent}"
+        if result.get("route") == "alerta":
+            return paused_alert_plan()
         return restrict_to_allowed(result, message, allowed_agents)
+
+
+def paused_alert_plan() -> dict:
+    return {"route": "general", "data_agent": "", "intent": "aviso_pausado",
+            "alert_disabled": True, "router_mode": "avisos pausados"}
 
 
 def answer_from_drive(question: str, evidence: list[dict]) -> str:

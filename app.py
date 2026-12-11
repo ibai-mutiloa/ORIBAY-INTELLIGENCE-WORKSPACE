@@ -1406,10 +1406,10 @@ def ask():
             return jsonify(error="La gestión de archivos de Drive está pausada en el chat."), 400
         if plan.get("route") == "presentacion":
             return jsonify(error="La creación de presentaciones está pausada temporalmente."), 400
-        if cross_source and plan.get("route") == "general":
+        if cross_source and plan.get("route") == "general" and not plan.get("alert_disabled"):
             plan["route"] = cross_source["route"]
             plan["data_agent"] = cross_source["route"]
-        if cross_source and plan.get("route") != "drive":
+        if cross_source and plan.get("route") != "drive" and not plan.get("alert_disabled"):
             plan["data_agent"] = cross_source["route"]
             if plan.get("route") in CATALOG:
                 plan["route"] = cross_source["route"]
@@ -1537,6 +1537,11 @@ def execute_request():
 def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
         route = plan["route"]
         if route == "general":
+            if plan.get("alert_disabled"):
+                return {"route": "general", "data_agent": "", "plan": plan,
+                        "steps": [{"name": "Router", "detail": "Los avisos automáticos están pausados", "status": "done"}],
+                        "answer": ("Los avisos automáticos están pausados y no puedo crear ni programar esta alerta. "
+                                   "Puedo consultar el valor actual o preparar un correo puntual con el resultado, si me lo pides.")}
             memories = []
             name_match = re.search(
                 r"\bsoy\s+([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ'-]*(?:\s+[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ'-]*){0,3})\s*[,.;:]?\s*(?:guarda|recuerda|memoriza)\b",

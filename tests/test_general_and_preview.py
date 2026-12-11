@@ -7,6 +7,18 @@ from router import _fallback, decide, restrict_to_allowed
 
 
 class GeneralAndPreviewTests(unittest.TestCase):
+    def test_scheduled_alert_is_not_routed_to_disabled_tool(self):
+        plan = decide("Avísame cuando la facturación mensual supere 500000 euros; compruébalo cada día",
+                      allowed_agents=["ventas"])
+        self.assertEqual(plan["route"], "general")
+        self.assertTrue(plan["alert_disabled"])
+        result = app_module.execute_plan("Avísame cuando la facturación supere 500000 euros", plan)
+        self.assertIn("avisos automáticos están pausados", result["answer"])
+
+    def test_one_time_email_remains_available(self):
+        from router import requested_intent
+        self.assertEqual(requested_intent("Envíame un correo con la facturación de hoy"), "correo")
+
     def test_explicit_name_request_is_saved_to_account_memory(self):
         with patch("app.current_owner", return_value="ibai.mutiloa@oribay.com"), \
              patch("app.long_term_memory.remember_name") as remember:
