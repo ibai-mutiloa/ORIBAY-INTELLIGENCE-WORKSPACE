@@ -110,7 +110,7 @@
   });
   composerFooter?.before(fileInput, fileChip);
   composerFooter?.prepend(attachButton);
-  composerFooter?.before(mentionMenu);
+  composerFooter?.prepend(mentionMenu);
   function renderAgentMode() {
     composerFooter?.classList.toggle('manual-agent-mode', agentMode === 'manual');
     workspaceInput.placeholder = 'Pregunta a tus agentes o pide una acción…';
