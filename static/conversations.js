@@ -89,8 +89,9 @@
   fileInput.type = 'file';
   fileInput.accept = '.pdf,.docx,.xlsx,.csv,.txt,.md,.markdown';
   fileInput.hidden = true;
-  const attachButton = make('button', 'attach-button', '＋ Archivo');
+  const attachButton = make('button', 'attach-button', '📎');
   attachButton.type = 'button';
+  attachButton.setAttribute('aria-label', 'Adjuntar archivo');
   attachButton.title = 'Adjuntar PDF, Word, Excel, CSV o texto (máximo 10 MB)';
   const fileChip = make('div', 'file-chip');
   fileChip.hidden = true;
@@ -213,6 +214,15 @@
       button.type = 'button';
       button.addEventListener('click', () => {
         workspaceInput.value = `${agentMode === 'manual' ? '@expediciones ' : ''}Resume las expediciones pendientes de entrega`;
+        workspaceInput.focus();
+      });
+      intro.querySelector('.prompts')?.append(button);
+    }
+    if (accessibleAgents.includes('desarrollos')) {
+      const button = make('button', '', '◇  Consultar desarrollos');
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        workspaceInput.value = `${agentMode === 'manual' ? '@desarrollos ' : ''}Qué compatibilidades tiene la geometría 184?`;
         workspaceInput.focus();
       });
       intro.querySelector('.prompts')?.append(button);
@@ -422,7 +432,7 @@
   function makeAssistantCard(message) {
     const card = make('article', 'msg bot');
     card.append(make('div', 'eyebrow', 'ORIBAY · ASISTENTE'));
-    const routeNames = { ventas: 'Consulta de ventas', adhesiva: 'Aplicación Adhesiva', expediciones: 'Logística · Expediciones', general: 'Fuera de los agentes', archivo: 'Archivo de la conversación', pdf: 'Informe', presentacion: 'Presentación', correo: 'Gmail · mensaje', drive: 'Google Drive', alerta: 'Alerta', error: 'Solicitud' };
+    const routeNames = { ventas: 'Consulta de ventas', adhesiva: 'Aplicación Adhesiva', expediciones: 'Logística · Expediciones', desarrollos: 'Desarrollos', general: 'Fuera de los agentes', archivo: 'Archivo de la conversación', pdf: 'Informe', presentacion: 'Presentación', correo: 'Gmail · mensaje', drive: 'Google Drive', alerta: 'Alerta', error: 'Solicitud' };
     const trace = make('div', 'tool-run');
     stage(trace, '✦', 'Conversación', routeNames[message.route] || 'Respuesta guardada', 'done');
     if (message.route === 'drive') stage(trace, serviceIcon('drive'), 'Google Drive', message.answer || 'Acción preparada', 'done');
@@ -431,7 +441,7 @@
     card.append(trace);
     if (message.answer) {
       if (accessibleAgents.includes(message.route) && !/^\s*#{1,3}\s/m.test(message.answer)) {
-        card.append(make('h2', 'analysis-title', message.route === 'adhesiva' ? 'Análisis de producción' : message.route === 'ventas' ? 'Análisis de ventas' : message.route === 'expediciones' ? 'Análisis de expediciones' : 'Análisis de datos'));
+        card.append(make('h2', 'analysis-title', message.route === 'adhesiva' ? 'Análisis de producción' : message.route === 'ventas' ? 'Análisis de ventas' : message.route === 'expediciones' ? 'Análisis de expediciones' : message.route === 'desarrollos' ? 'Análisis de desarrollos' : 'Análisis de datos'));
       }
       card.append(formattedAnswer(message.answer));
     }
@@ -617,7 +627,7 @@
       });
       if (data.answer) {
         if (accessibleAgents.includes(data.route) && !/^\s*#{1,3}\s/m.test(data.answer)) {
-          card.append(make('h2', 'analysis-title', data.route === 'adhesiva' ? 'Análisis de producción' : data.route === 'ventas' ? 'Análisis de ventas' : data.route === 'expediciones' ? 'Análisis de expediciones' : 'Análisis de datos'));
+          card.append(make('h2', 'analysis-title', data.route === 'adhesiva' ? 'Análisis de producción' : data.route === 'ventas' ? 'Análisis de ventas' : data.route === 'expediciones' ? 'Análisis de expediciones' : data.route === 'desarrollos' ? 'Análisis de desarrollos' : 'Análisis de datos'));
         }
         card.append(formattedAnswer(data.answer));
       }

@@ -18,6 +18,8 @@ EXPEDITION_TERMS = re.compile(
     r"\b(?:fecha|salida)\s+prevista\s+de\s+salida\b|\bfase\s+operativa\b|"
     r"\bpendiente(?:s)?\s+de\s+recepci[oó]n\b",
     re.IGNORECASE)
+DEVELOPMENT_TERMS = re.compile(r"desarrollos?|compatibilidades?|geometr[ií]as?|variantes?\s+(?:erp|comerciales?)|"
+                               r"moldes?|lanzamientos?|grupo\s+vidriero|embudo\s+de\s+consultas", re.IGNORECASE)
 FOLLOWUP_TERMS = re.compile(r"\b(?:que\s+(?:has|hab[ií]as|hemos)\s+(?:considerado|usado|visto|analizado)|"
                             r"(?:referencias?|piezas?|datos|resultados?)\s+(?:que\s+)?(?:has|hemos)\s+(?:considerado|visto|usado)|"
                             r"desglos[ae]\s+(?:es[aeo]s?|aquellos|las\s+(?:referencias?|piezas?)\s+que\s+(?:has|hemos))|"
@@ -54,8 +56,11 @@ def explicit_domain(message: str) -> str | None:
         return None
     if EXPEDITION_TERMS.search(message) and not SALES_METRICS.search(message) and not EXPLICIT_ADHESIVE.search(message):
         return "expediciones"
+    if DEVELOPMENT_TERMS.search(message) and not EXPEDITION_TERMS.search(message) and not EXPLICIT_ADHESIVE.search(message):
+        return "desarrollos"
     matches = {key for key, pattern in (("ventas", EXPLICIT_SALES), ("adhesiva", EXPLICIT_ADHESIVE),
-                                        ("expediciones", EXPLICIT_EXPEDITIONS)) if pattern.search(message)}
+                                        ("expediciones", EXPLICIT_EXPEDITIONS),
+                                        ("desarrollos", DEVELOPMENT_TERMS)) if pattern.search(message)}
     return next(iter(matches)) if len(matches) == 1 else None
 
 
@@ -198,7 +203,8 @@ No afirmes que hayas consultado datos ni ejecutado herramientas."""
 
 def _fallback(message: str, history: list | None = None) -> dict:
     lower = message.lower()
-    data_agent = ("expediciones" if EXPEDITION_TERMS.search(lower) and not SALES_METRICS.search(lower) else
+    data_agent = ("desarrollos" if DEVELOPMENT_TERMS.search(lower) and not EXPEDITION_TERMS.search(lower) and not ADHESIVE_TERMS.search(lower) else
+                  "expediciones" if EXPEDITION_TERMS.search(lower) and not SALES_METRICS.search(lower) else
                   "adhesiva" if ADHESIVE_TERMS.search(lower) else "ventas")
     if data_agent == "ventas" and (FOLLOWUP_TERMS.search(message) or CONTEXT_REFERENCE.search(message)):
         previous = next((item for item in reversed(history or []) if isinstance(item, dict) and item.get("route") in CATALOG), None)
@@ -295,7 +301,8 @@ def decide(message: str, history: list | None = None, allowed_agents: list | Non
         elif result["route"] == "general":
             result["data_agent"] = ""
         elif result.get("data_agent") not in CATALOG:
-            result["data_agent"] = ("expediciones" if EXPEDITION_TERMS.search(message) else
+            result["data_agent"] = ("desarrollos" if DEVELOPMENT_TERMS.search(message) else
+                                    "expediciones" if EXPEDITION_TERMS.search(message) else
                                     "adhesiva" if ADHESIVE_TERMS.search(message) else "ventas")
         if result["route"] in ("pdf", "correo", "alerta", "presentacion") and explicit_domain(message):
             result["data_agent"] = explicit_domain(message)

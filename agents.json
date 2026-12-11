@@ -19,5 +19,12 @@
     "resource": "projects/aad-analitica-oee/locations/eu/dataAgents/agent_578b035c-7d8c-42c3-9b2d-e9e8a21d7d9c",
     "description": "Carga viva de pedidos, picking, albaranes, lotes y expediciones",
     "examples": ["Expediciones pendientes", "Pedidos en picking", "Albaranes y lotes de una referencia"]
+  },
+  {
+    "id": "desarrollos",
+    "name": "Desarrollos",
+    "resource": "projects/aad-analitica-oee/locations/eu/dataAgents/agent_742c231c-f678-4feb-9bb3-96299761dcce",
+    "description": "Ingeniería comercial, compatibilidades de piezas y parabrisas, variantes ERP, embudo de desarrollos, moldes y nuevos lanzamientos",
+    "examples": ["Compatibilidades de la geometría 184", "Retorno neto de piezas desarrolladas tras el coste del molde", "Embudo de nuevos desarrollos por grupo vidriero"]
   }
 ]

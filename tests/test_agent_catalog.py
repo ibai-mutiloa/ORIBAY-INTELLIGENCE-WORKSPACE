@@ -11,8 +11,17 @@ from app import app, query_agent
 
 class AgentCatalogTests(unittest.TestCase):
     def test_catalog_contains_valid_current_agents(self):
-        self.assertEqual(set(CATALOG), {"ventas", "adhesiva", "expediciones"})
-        self.assertEqual(len({item["resource"] for item in CATALOG.values()}), 3)
+        self.assertEqual(set(CATALOG), {"ventas", "adhesiva", "expediciones", "desarrollos"})
+        self.assertEqual(len({item["resource"] for item in CATALOG.values()}), 4)
+
+    def test_development_questions_use_new_agent(self):
+        for question in ("Qué referencias comerciales hay para la geometría 184?",
+                         "Qué piezas desarrolladas tienen mayor retorno tras el coste del molde?",
+                         "Muestra el embudo de desarrollos por grupo vidriero"):
+            self.assertEqual(_fallback(question)["route"], "desarrollos")
+        with self.assertRaises(AgentAccessDenied):
+            restrict_to_allowed({"route": "desarrollos", "data_agent": "desarrollos"},
+                                "Compatibilidades de la geometría 184", ["ventas"], strict=True)
 
     def test_logistics_routes_without_crossing_sales_context(self):
         history = [{"route": "ventas", "question": "Facturación AC032", "answer": "Datos comerciales"}]
