@@ -39,4 +39,6 @@ html[data-theme="dark"] .composer form button.agent-mode-button,html[data-theme=
 html[data-theme="dark"] .composer form button#send{background:#285ba0;color:#fff}
 html[data-theme="dark"] .composer form button#send:hover{background:#3473c2}
 html[data-theme="dark"] .agent-mention-menu,html[data-theme="dark"] .file-chip{background:#1b2a40;color:#e7effb;border-color:#4a607d}
+html[data-theme="dark"] .agent-selected{background:#233b5b;color:#e5f0ff;border-color:#607b9e}
+html[data-theme="dark"] .composer form button.agent-change{color:#b6d2ff;background:transparent}
 @media(max-width:720px){html[data-theme="dark"] .sidebar-backdrop{background:#050a14a8}}

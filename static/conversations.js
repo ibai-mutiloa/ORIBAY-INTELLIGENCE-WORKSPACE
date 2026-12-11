@@ -124,11 +124,26 @@
       : 'Pregunta por ventas, producción, expediciones o pide una acción…';
     mentionMenu.hidden = agentMode !== 'manual';
     mentionMenu.replaceChildren();
+    const selectedId = workspaceInput.value.match(/^\s*@([a-z][a-z0-9_-]*)(?:\s|$)/i)?.[1]?.toLowerCase();
+    const selected = agentCatalog.find(item => item.id === selectedId && accessibleAgents.includes(item.id));
+    if (selected && agentMode === 'manual') {
+      const badge = make('span', 'agent-selected', `Agente: ${selected.name}`);
+      const change = make('button', 'agent-change', 'Cambiar');
+      change.type = 'button';
+      change.addEventListener('click', () => {
+        workspaceInput.value = workspaceInput.value.replace(/^\s*@[a-z0-9_-]+\s*/i, '');
+        renderAgentMode();
+        workspaceInput.focus();
+      });
+      mentionMenu.append(badge, change);
+      return;
+    }
     for (const item of agentCatalog.filter(item => accessibleAgents.includes(item.id))) {
       const button = make('button', 'agent-mention-option', `@${item.id} · ${item.name}`);
       button.type = 'button';
       button.addEventListener('click', () => {
         workspaceInput.value = `@${item.id} ${workspaceInput.value.replace(/^\s*@[a-z0-9_-]+\s*/i, '')}`;
+        renderAgentMode();
         workspaceInput.focus();
       });
       mentionMenu.append(button);
@@ -418,6 +433,7 @@
     activeId = null;
     activeTitle = '';
     restoreManualAgent();
+    renderAgentMode();
     titleElement.textContent = 'Nuevo chat';
     workspaceChat.hidden = false;
     libraryView.hidden = true;
@@ -537,6 +553,7 @@
       const lastMention = [...(data.messages || [])].reverse().find(item => item.kind === 'user' && /^\s*@[a-z][a-z0-9_-]+\s/i.test(item.question || ''));
       const conversationAgent = lastMention?.question?.match(/^\s*@([a-z][a-z0-9_-]+)\s/i)?.[1]?.toLowerCase();
       workspaceInput.value = agentMode === 'manual' && accessibleAgents.includes(conversationAgent) ? `@${conversationAgent} ` : '';
+      renderAgentMode();
       titleElement.textContent = activeTitle;
       workspaceChat.replaceChildren();
       let previousQuestion = '';
@@ -657,6 +674,7 @@
       }
       await refreshHistory();
       if (!workspaceInput.value && !selectedFile) restoreManualAgent();
+      renderAgentMode();
     } catch (error) {
       if (selectedFile) workspaceInput.value = question;
       setStage(router, 'error', 'No se pudo completar la solicitud');
@@ -677,7 +695,7 @@
       }
     }
   });
-  workspaceInput.addEventListener('input', () => workspaceInput.setCustomValidity(''));
+  workspaceInput.addEventListener('input', () => { workspaceInput.setCustomValidity(''); if (agentMode === 'manual') renderAgentMode(); });
   renderAgentMode();
 
   newChatButton.addEventListener('click', startNewChat);
