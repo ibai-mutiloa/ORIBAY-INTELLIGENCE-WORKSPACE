@@ -7,7 +7,7 @@ from pathlib import Path
 from app import followup_source
 from agent_catalog import CATALOG
 from agent_mentions import select_agent
-from router import AgentAccessDenied, _fallback, decide, restrict_to_allowed, semantic_clarification
+from router import AgentAccessDenied, _fallback, decide, restrict_to_allowed, semantic_clarification, requested_intent
 
 
 def evaluate(live=False, case_id=None, delay=0, progress=False):
@@ -45,7 +45,7 @@ def evaluate(live=False, case_id=None, delay=0, progress=False):
             continue
         try:
             allowed = [selected] if selected else case.get("allowed")
-            if live:
+            if live or requested_intent(question) == "alerta":
                 plan = decide(question, case.get("history"), allowed, forced_agent=selected)
             else:
                 plan = _fallback(question, case.get("history"))
@@ -65,7 +65,7 @@ def evaluate(live=False, case_id=None, delay=0, progress=False):
                 source = followup_source(question, case.get("history") or [])
                 actual["context"] = bool(source and source.get("route") == plan["data_agent"])
                 passed = passed and actual["context"] == case["context"]
-            if live and not selected and plan.get("router_mode") not in ("Gemini", "Gemini + reglas"):
+            if live and not selected and plan.get("router_mode") not in ("Gemini", "Gemini + reglas", "avisos pausados"):
                 actual["router_mode"] = plan.get("router_mode")
                 passed = False
         except AgentAccessDenied:

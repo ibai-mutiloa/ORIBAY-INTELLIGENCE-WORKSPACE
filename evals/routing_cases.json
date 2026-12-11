@@ -9,7 +9,7 @@
   {"id":"ventas_slides","question":"genera un Google Slides con estos datos","history":[{"route":"ventas","question":"top 5 de piezas más vendidas","answer":"Top 5"}],"allowed":["ventas","adhesiva"],"route":"presentacion","agent":"ventas"},
   {"id":"adhesiva_slides","question":"prepara una presentación de ese OEE","history":[{"route":"adhesiva","question":"OEE de RB4","answer":"54,51 %"}],"allowed":["ventas","adhesiva"],"route":"presentacion","agent":"adhesiva"},
   {"id":"correo_puntual","question":"Resume las ventas de AC032 de los últimos tres meses y envíame un mensaje","allowed":["ventas","adhesiva"],"route":"correo","agent":"ventas"},
-  {"id":"alerta","question":"Avísame si la facturación mensual supera 500000 euros; compruébalo cada día","allowed":["ventas","adhesiva"],"route":"alerta","agent":"ventas"},
+  {"id":"alerta","question":"Avísame si la facturación mensual supera 500000 euros; compruébalo cada día","allowed":["ventas","adhesiva"],"route":"general","agent":""},
   {"id":"drive","question":"Busca en mi Drive el informe de ventas","allowed":["ventas","adhesiva"],"route":"drive","agent":"ventas"},
   {"id":"cambio_a_oee","question":"Ahora desglosa su OEE en la máquina RB4","history":[{"route":"ventas","question":"Ventas de pieza 24","answer":"Datos"}],"allowed":["ventas","adhesiva"],"route":"adhesiva","agent":"adhesiva"},
   {"id":"cambio_a_ventas","question":"Volvamos a ventas: ¿a qué clientes vendemos la pieza 191?","history":[{"route":"adhesiva","question":"OEE de RB4","answer":"Datos"}],"allowed":["ventas","adhesiva"],"route":"ventas","agent":"ventas"},

@@ -13,7 +13,7 @@ class PresentationChartTests(unittest.TestCase):
         self.assertIn("pausada", response.json["error"])
         direct = app.test_client().post("/api/execute", json={
             "question": "Prepara una presentación de ventas", "plan": {"route": "presentacion"}})
-        self.assertEqual(direct.status_code, 400)
+        self.assertEqual(direct.status_code, 503)
 
     def test_outline_retries_malformed_model_json(self):
         section = {"title": "Pedidos", "summary": "Estado", "points": [

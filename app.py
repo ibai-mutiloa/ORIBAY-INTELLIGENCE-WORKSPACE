@@ -1503,6 +1503,8 @@ def route_request():
     question = str(payload.get("question", "")).strip()
     if not 1 <= len(question) <= 2000:
         return jsonify(error="Escribe una pregunta de 1 a 2000 caracteres."), 400
+    if requested_intent(question) in {"drive", "presentacion"}:
+        return jsonify(error="Esta función está pausada temporalmente."), 503
     try:
         allowed = None if requested_intent(question) == "drive" else allowed_data_agents()
         return jsonify(plan=decide(question, payload.get("history"), allowed_agents=allowed))
@@ -1517,6 +1519,8 @@ def execute_request():
     payload = request.get_json(silent=True) or {}
     question = str(payload.get("question", "")).strip()
     plan = payload.get("plan") or {}
+    if plan.get("route") in {"alerta", "drive", "presentacion"}:
+        return jsonify(error="Esta función está pausada temporalmente."), 503
     if not 1 <= len(question) <= 2000 or plan.get("route") not in (set(CATALOG) | {"alerta", "pdf", "correo", "general"}):
         return jsonify(error="Solicitud no válida."), 400
     issue = semantic_clarification(question)
@@ -2036,6 +2040,8 @@ def branded_email_html(subject, body):
 def alerts_temporarily_disabled():
     if request.path.startswith("/api/alerts"):
         return jsonify(error="Los avisos automáticos están temporalmente desactivados."), 503
+    if request.path.startswith("/api/drive/") or re.fullmatch(r"/api/library/[^/]+/drive", request.path):
+        return jsonify(error="La gestión de archivos de Drive está pausada en el chat."), 503
 
 
 @app.post("/api/alerts")
