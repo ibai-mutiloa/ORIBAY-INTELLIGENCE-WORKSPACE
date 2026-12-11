@@ -77,13 +77,10 @@
     workspaceInput.value = agentMode === 'manual' && accessibleAgents.includes(lastManualAgent)
       ? `@${lastManualAgent} ` : '';
   }
-  const modeButton = document.createElement('button');
-  modeButton.type = 'button';
-  modeButton.className = 'agent-mode-button';
-  modeButton.setAttribute('aria-label', 'Cambiar selección de agentes');
   const mentionMenu = document.createElement('div');
   mentionMenu.className = 'agent-mention-menu';
-  mentionMenu.hidden = true;
+  mentionMenu.setAttribute('role', 'group');
+  mentionMenu.setAttribute('aria-label', 'Elegir agente');
   const composerFooter = document.querySelector('.composer footer');
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
@@ -114,15 +111,9 @@
   composerFooter?.before(fileInput, fileChip);
   composerFooter?.prepend(attachButton);
   composerFooter?.before(mentionMenu);
-  composerFooter?.prepend(modeButton);
   function renderAgentMode() {
-    modeButton.textContent = agentMode === 'auto' ? '✦ Agentes: automático' : '@ Agentes: manual';
-    modeButton.setAttribute('aria-pressed', String(agentMode === 'manual'));
     composerFooter?.classList.toggle('manual-agent-mode', agentMode === 'manual');
-    workspaceInput.placeholder = agentMode === 'manual'
-      ? 'Empieza con @ventas o elige un agente…'
-      : 'Pregunta por ventas, producción, expediciones o pide una acción…';
-    mentionMenu.hidden = agentMode !== 'manual';
+    workspaceInput.placeholder = 'Pregunta a tus agentes o pide una acción…';
     mentionMenu.replaceChildren();
     const selectedId = workspaceInput.value.match(/^\s*@([a-z][a-z0-9_-]*)(?:\s|$)/i)?.[1]?.toLowerCase();
     const selected = agentCatalog.find(item => item.id === selectedId && accessibleAgents.includes(item.id));
@@ -138,24 +129,30 @@
       mentionMenu.append(badge, change);
       return;
     }
+    const automatic = make('button', 'agent-mention-option', '✦ Automático');
+    automatic.type = 'button';
+    automatic.setAttribute('aria-pressed', String(agentMode === 'auto'));
+    automatic.addEventListener('click', () => {
+      agentMode = 'auto';
+      workspaceInput.value = workspaceInput.value.replace(/^\s*@[a-z][a-z0-9_-]*\s*/i, '');
+      localStorage.setItem('oribay-agent-mode', agentMode);
+      renderAgentMode();
+      workspaceInput.focus();
+    });
+    mentionMenu.append(automatic);
     for (const item of agentCatalog.filter(item => accessibleAgents.includes(item.id))) {
-      const button = make('button', 'agent-mention-option', `@${item.id} · ${item.name}`);
+      const button = make('button', 'agent-mention-option', item.name);
       button.type = 'button';
       button.addEventListener('click', () => {
+        agentMode = 'manual';
         workspaceInput.value = `@${item.id} ${workspaceInput.value.replace(/^\s*@[a-z0-9_-]+\s*/i, '')}`;
+        localStorage.setItem('oribay-agent-mode', agentMode);
         renderAgentMode();
         workspaceInput.focus();
       });
       mentionMenu.append(button);
     }
   }
-  modeButton.addEventListener('click', () => {
-    agentMode = agentMode === 'auto' ? 'manual' : 'auto';
-    if (agentMode === 'auto') workspaceInput.value = workspaceInput.value.replace(/^\s*@[a-z][a-z0-9_-]*\s*/i, '');
-    else if (!workspaceInput.value.trim()) restoreManualAgent();
-    localStorage.setItem('oribay-agent-mode', agentMode);
-    renderAgentMode();
-  });
   const chartLocale = { decimal: ',', thousands: '.', grouping: [3], currency: ['', ' €'] };
 
   function formattedAnswer(value) {
@@ -448,7 +445,7 @@
   function makeAssistantCard(message) {
     const card = make('article', 'msg bot');
     card.append(make('div', 'eyebrow', 'ORIBAY · ASISTENTE'));
-    const routeNames = { ventas: 'Consulta de ventas', adhesiva: 'Aplicación Adhesiva', expediciones: 'Logística · Expediciones', desarrollos: 'Desarrollos', general: 'Fuera de los agentes', archivo: 'Archivo de la conversación', pdf: 'Informe', presentacion: 'Presentación', correo: 'Gmail · mensaje', drive: 'Google Drive', alerta: 'Alerta', error: 'Solicitud' };
+    const routeNames = { ventas: 'Ventas', adhesiva: 'Aplicación Adhesiva', expediciones: 'Expediciones', desarrollos: 'Desarrollos', general: 'Fuera de los agentes', archivo: 'Archivo de la conversación', pdf: 'Informe', presentacion: 'Presentación', correo: 'Gmail · mensaje', drive: 'Google Drive', alerta: 'Alerta', error: 'Solicitud' };
     const trace = make('div', 'tool-run');
     stage(trace, '✦', 'Conversación', routeNames[message.route] || 'Respuesta guardada', 'done');
     if (message.route === 'drive') stage(trace, serviceIcon('drive'), 'Google Drive', message.answer || 'Acción preparada', 'done');
@@ -636,7 +633,7 @@
         agent_mode: selectedFile && !/^@/i.test(question) ? 'auto' : agentMode, attachment_id: attachmentId });
       if (selectedFile) { pendingFile = null; fileInput.value = ''; fileChip.hidden = true; workspaceInput.required = true; }
       run.replaceChildren();
-      const stepIcons = { Router: '✦', Gemini: '✦', Archivo: '📎', Regla: '◷', 'Ventas Oribay': '▥', 'Aplicación Adhesiva': '▥', 'Logística - Expediciones': '⇢', PDF: '▤', 'Google Slides': serviceIcon('drive'), Gmail: serviceIcon('gmail'), Drive: serviceIcon('drive') };
+      const stepIcons = { Router: '✦', Gemini: '✦', Archivo: '📎', Regla: '◷', Ventas: '▥', 'Ventas Oribay': '▥', 'Aplicación Adhesiva': '▥', Expediciones: '⇢', 'Logística - Expediciones': '⇢', Desarrollos: '◇', PDF: '▤', 'Google Slides': serviceIcon('drive'), Gmail: serviceIcon('gmail'), Drive: serviceIcon('drive') };
       const completedSteps = data.steps?.length ? data.steps : [{ name: 'Router', detail: `Ruta elegida: ${data.route}`, status: 'done' }];
       completedSteps.forEach((item, index) => {
         const row = stage(run, stepIcons[item.name] || '✦', item.name, item.detail || 'Paso completado', item.status === 'error' ? 'error' : 'done');
@@ -695,7 +692,12 @@
       }
     }
   });
-  workspaceInput.addEventListener('input', () => { workspaceInput.setCustomValidity(''); if (agentMode === 'manual') renderAgentMode(); });
+  workspaceInput.addEventListener('input', () => {
+    workspaceInput.setCustomValidity('');
+    const mentioned = workspaceInput.value.match(/^\s*@([a-z][a-z0-9_-]*)(?:\s|$)/i)?.[1]?.toLowerCase();
+    if (mentioned && accessibleAgents.includes(mentioned)) agentMode = 'manual';
+    renderAgentMode();
+  });
   renderAgentMode();
 
   newChatButton.addEventListener('click', startNewChat);
