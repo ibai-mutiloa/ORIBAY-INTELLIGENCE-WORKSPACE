@@ -978,7 +978,9 @@ def export_table_sheets():
             token=drive_tools.user_access_token(current_owner())), cache_discovery=False)
         title = f"Exportación Oribay · {datetime.now().strftime('%Y-%m-%d %H:%M')}"
         created = sheets.spreadsheets().create(
-            body={"properties": {"title": title}, "sheets": [{"properties": {"title": "Datos"}}]},
+            body={"properties": {"title": title}, "sheets": [{"properties": {
+                "title": "Datos", "gridProperties": {
+                    "rowCount": max(1000, len(rows)), "columnCount": max(26, width)}}}]},
             fields="spreadsheetId,spreadsheetUrl,properties(title)").execute()
         spreadsheet_id = created["spreadsheetId"]
         # Write large tables in manageable chunks; chunk size is not a result-row cap.
