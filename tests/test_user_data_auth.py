@@ -34,6 +34,12 @@ class UserDataAuthTests(unittest.TestCase):
         self.assertEqual(metadata["expediciones"]["examples"], ["¿Qué pedidos van con retraso?"])
         self.assertNotIn("SELECT", str(metadata))
 
+    def test_routing_hints_fall_back_when_user_has_no_bigquery_session(self):
+        from app import app, current_routing_catalog
+        from user_data_auth import UserBigQueryAuthError
+        with app.test_request_context(), patch("app.allowed_data_agents", side_effect=UserBigQueryAuthError("No conectado")):
+            self.assertIn("ventas", current_routing_catalog())
+
     def test_rest_discovery_denial_uses_existing_mcp_catalog(self):
         session = MagicMock()
         session.get.return_value.ok = False

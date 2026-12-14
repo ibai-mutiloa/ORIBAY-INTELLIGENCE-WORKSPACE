@@ -87,7 +87,10 @@ def allowed_data_agents():
 
 
 def current_routing_catalog():
-    allowed_data_agents()
+    try:
+        allowed_data_agents()
+    except UserBigQueryAuthError:
+        return routing_catalog()
     return getattr(g, "routing_catalog", routing_catalog())
 
 
