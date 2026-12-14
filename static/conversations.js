@@ -115,6 +115,18 @@
     composerFooter?.classList.toggle('manual-agent-mode', agentMode === 'manual');
     workspaceInput.placeholder = 'Pregunta a tus agentes o pide una acción…';
     mentionMenu.replaceChildren();
+    const automatic = make('button', 'agent-mention-option', agentMode === 'auto' ? '✦ Automático activo' : '✦ Automático');
+    automatic.type = 'button';
+    automatic.setAttribute('aria-pressed', String(agentMode === 'auto'));
+    automatic.addEventListener('click', event => {
+      event.preventDefault();
+      agentMode = 'auto';
+      workspaceInput.value = workspaceInput.value.replace(/^\s*@[a-z][a-z0-9_-]*\s*/i, '');
+      localStorage.setItem('oribay-agent-mode', agentMode);
+      renderAgentMode();
+      workspaceInput.focus();
+    });
+    mentionMenu.append(automatic);
     const selectedId = workspaceInput.value.match(/^\s*@([a-z][a-z0-9_-]*)(?:\s|$)/i)?.[1]?.toLowerCase();
     const selected = agentCatalog.find(item => item.id === selectedId && accessibleAgents.includes(item.id));
     if (selected && agentMode === 'manual') {
@@ -129,17 +141,6 @@
       mentionMenu.append(badge, change);
       return;
     }
-    const automatic = make('button', 'agent-mention-option', '✦ Automático');
-    automatic.type = 'button';
-    automatic.setAttribute('aria-pressed', String(agentMode === 'auto'));
-    automatic.addEventListener('click', () => {
-      agentMode = 'auto';
-      workspaceInput.value = workspaceInput.value.replace(/^\s*@[a-z][a-z0-9_-]*\s*/i, '');
-      localStorage.setItem('oribay-agent-mode', agentMode);
-      renderAgentMode();
-      workspaceInput.focus();
-    });
-    mentionMenu.append(automatic);
     for (const item of agentCatalog.filter(item => accessibleAgents.includes(item.id))) {
       const button = make('button', 'agent-mention-option', item.name);
       button.type = 'button';
