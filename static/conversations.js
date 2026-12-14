@@ -318,7 +318,8 @@
       indexes.forEach(index => {
         const td = document.createElement('td');
         let value = row[index] || '';
-        if (/^-?\d+(?:\.\d+)?$/.test(value) && !/^\d{4}-\d{2}(?:-\d{2})?$/.test(value)) {
+        const isReferenceColumn = /(^|[^a-z])oem([^a-z]|$)|(^|[^a-z])oes([^a-z]|$)/i.test(normalized[index]);
+        if (!isReferenceColumn && /^-?\d+(?:\.\d+)?$/.test(value) && !/^\d{4}-\d{2}(?:-\d{2})?$/.test(value)) {
           const number = Number(value);
           const header = normalized[index];
           const isPercent = /pct|porcentaje|%/.test(header);
