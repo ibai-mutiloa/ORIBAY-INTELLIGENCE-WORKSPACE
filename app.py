@@ -1471,7 +1471,12 @@ def ask():
             plan["source_conversation_title"] = cross_source["title"][:120]
         if selected_agent:
             plan.setdefault("data_question", clean_question)
-        result = execute_and_store(clean_question, plan, conversation_history=conversation_history)
+        if mode == "auto" and not selected_agent and plan["route"] in CATALOG and not source:
+            from coordinator import coordinate
+            coordinated = coordinate(clean_question, allowed or [], query_agent, plan["data_agent"])
+            result = execute_and_store(clean_question, plan, coordinated=coordinated)
+        else:
+            result = execute_and_store(clean_question, plan, conversation_history=conversation_history)
         if cross_source:
             result.setdefault("steps", []).insert(0, {"name": "Memoria",
                 "detail": "Contexto recuperado de tu chat: " + cross_source["title"][:120], "status": "done"})
@@ -1721,8 +1726,8 @@ def execute_plan(question: str, plan: dict, conversation_history=None) -> dict:
         return dict(route=route, data_agent=data_agent, plan=plan, steps=steps, **data)
 
 
-def execute_and_store(question: str, plan: dict, conversation_history=None) -> dict:
-    result = execute_plan(question, plan, conversation_history=conversation_history)
+def execute_and_store(question: str, plan: dict, conversation_history=None, coordinated=None) -> dict:
+    result = coordinated if coordinated is not None else execute_plan(question, plan, conversation_history=conversation_history)
     route = result.get("route")
     if route in (set(CATALOG) | {"pdf", "correo", "presentacion"}) and (result.get("answer") or result.get("charts") or result.get("tables")):
         saved_charts = result.get("charts", [])[:6]
