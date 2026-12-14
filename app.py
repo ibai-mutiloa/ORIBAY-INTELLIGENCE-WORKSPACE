@@ -1471,13 +1471,7 @@ def ask():
             plan["source_conversation_title"] = cross_source["title"][:120]
         if selected_agent:
             plan.setdefault("data_question", clean_question)
-        if (mode == "auto" and not selected_agent and {"desarrollos", "ventas"}.issubset(set(allowed or []))
-                and re.search(r"geometr[ií]a\s+\d+", clean_question, re.IGNORECASE)
-                and re.search(r"vend|ventas?|factur", clean_question, re.IGNORECASE)
-                and requested_intent(clean_question) in (None, "consulta")):
-            result = execute_development_sales_chain(clean_question)
-        else:
-            result = execute_and_store(clean_question, plan, conversation_history=conversation_history)
+        result = execute_and_store(clean_question, plan, conversation_history=conversation_history)
         if cross_source:
             result.setdefault("steps", []).insert(0, {"name": "Memoria",
                 "detail": "Contexto recuperado de tu chat: " + cross_source["title"][:120], "status": "done"})
@@ -1746,42 +1740,6 @@ def execute_and_store(question: str, plan: dict, conversation_history=None) -> d
         mail = result["email"]
         result["email"]["library_id"] = save_library_item("email", mail["subject"], {**mail, "status": "draft"})
     return result
-
-
-def execute_development_sales_chain(question: str) -> dict:
-    """Use verified development references as the bounded input to Sales."""
-    development = query_agent(question + " Devuelve una tabla con las referencias comerciales finales exactas del ERP.",
-                              display_question=question, agent="desarrollos")
-    references = []
-    for table in development.get("tables", []):
-        rows = [line.strip().strip("|").split("|") for line in str(table).splitlines() if "|" in line]
-        if not rows:
-            continue
-        columns = [i for i, header in enumerate(rows[0])
-                   if re.search(r"referencia|c[oó]digo\s*(?:de\s*)?pieza|art[ií]culo", header, re.IGNORECASE)]
-        for row in rows[1:]:
-            for index in columns:
-                if index < len(row):
-                    token = row[index].strip().strip('`').upper()
-                    if re.fullmatch(r"[A-Z]{1,8}\d{2,}[A-Z0-9_-]*", token) and token not in references:
-                        references.append(token)
-    if not references or len(references) > 20:
-        return {"route": "desarrollos", "data_agent": "desarrollos", "plan": {"router_mode": "cadena automática"},
-                "steps": [{"name": "Desarrollos", "detail": "Consulté referencias verificadas", "status": "done"}],
-                "answer": development.get("answer", "") + "\n\nNo pude pasar referencias inequívocas y acotadas a Ventas. Indica las referencias concretas para continuar.",
-                "tables": development.get("tables", []), "sql": development.get("sql", []), "charts": development.get("charts", [])}
-    sales_question = ("Consulta exclusivamente estas referencias comerciales finales del ERP: "
-                      + ", ".join(references) + ". Responde a esta petición comercial: " + question
-                      + ". No añadas otras referencias ni supongas equivalencias.")
-    sales = query_agent(sales_question, display_question=question, agent="ventas")
-    return {"route": "desarrollos", "data_agent": "desarrollos", "plan": {"router_mode": "cadena automática"},
-            "steps": [{"name": "Desarrollos", "detail": f"Identifiqué {len(references)} referencias comerciales", "status": "done"},
-                      {"name": "Ventas", "detail": "Consulté las ventas de esas referencias", "status": "done"}],
-            "answer": "## Referencias · Desarrollos\n\n" + development.get("answer", "")
-                      + "\n\n## Ventas de las referencias verificadas\n\n" + sales.get("answer", ""),
-            "tables": development.get("tables", [])[:3] + sales.get("tables", [])[:3],
-            "sql": development.get("sql", [])[:3] + sales.get("sql", [])[:3],
-            "charts": development.get("charts", [])[:3] + sales.get("charts", [])[:3]}
 
 
 @app.post("/api/pdf")
