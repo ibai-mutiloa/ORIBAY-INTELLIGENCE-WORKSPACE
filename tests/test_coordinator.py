@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from coordinator import coordinate, _next_step
+from agent_catalog import routing_catalog
 
 
 class CoordinatorTests(unittest.TestCase):
@@ -46,3 +47,16 @@ class CoordinatorTests(unittest.TestCase):
                     return type("Response", (), {"text": '{"agent":"ventas","question":"Datos"}'})()
         with self.assertRaises(ValueError):
             _next_step(FakeClient(), "Ventas", ["desarrollos"], [])
+
+    def test_planner_receives_published_agent_hints(self):
+        class FakeClient:
+            class models:
+                @staticmethod
+                def generate_content(**kwargs):
+                    FakeClient.payload = kwargs["contents"]
+                    return type("Response", (), {"text": '{"agent":"","question":""}'})()
+        catalog = routing_catalog({"desarrollos": {
+            "description": "Compatibilidades publicadas", "examples": ["Geometría 184"]}})
+        _next_step(FakeClient(), "Compatibilidad", ["desarrollos"], [], catalog=catalog)
+        self.assertIn("Compatibilidades publicadas", FakeClient.payload)
+        self.assertIn("Geometría 184", FakeClient.payload)

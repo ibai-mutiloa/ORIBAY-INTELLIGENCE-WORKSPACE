@@ -10,7 +10,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from google.cloud import firestore
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
-from agent_catalog import CATALOG
+from agent_catalog import CATALOG, published_metadata
 
 PROJECT = "aad-analitica-oee"
 DATA_AGENTS = {key: item["resource"] for key, item in CATALOG.items()}
@@ -303,12 +303,14 @@ def _extract_result(value, question=""):
     return {"answer": "\n\n".join(final_answers or answer), "tables": tables[:8], "sql": sql[:8], "charts": charts[:8]}
 
 
-def list_data_agents_as_user(owner):
+def list_data_agents_as_user(owner, include_metadata=False):
     """Discover agents visible to the connected user; the data API still enforces access."""
     token = user_access_token(owner)
     endpoint = ("https://geminidataanalytics.googleapis.com/v1/projects/"
                 "aad-analitica-oee/locations/eu/dataAgents:listAccessible")
     found = set()
+    metadata = {}
+    by_resource = {item["resource"]: key for key, item in CATALOG.items()}
     page_token = ""
     with requests.Session() as session:
         while True:
@@ -318,16 +320,42 @@ def list_data_agents_as_user(owner):
             if not response.ok:
                 # The REST discovery endpoint currently returns 403 for some
                 # accounts that can still use the published agents through MCP.
-                return _list_data_agents_via_mcp(session, token)
+                return _list_data_agents_via_mcp(session, token, include_metadata=include_metadata)
             payload = response.json()
-            found.update(item.get("name") for item in payload.get("dataAgents", []) if isinstance(item, dict))
+            for item in payload.get("dataAgents", []):
+                if not isinstance(item, dict):
+                    continue
+                resource = item.get("name")
+                found.add(resource)
+                if resource in by_resource:
+                    metadata[by_resource[resource]] = published_metadata(item)
             page_token = payload.get("nextPageToken", "")
             if not page_token:
                 break
-    return [name for name, resource in DATA_AGENTS.items() if resource in found]
+    allowed = [name for name, resource in DATA_AGENTS.items() if resource in found]
+    return (allowed, {key: metadata[key] for key in allowed if key in metadata}) if include_metadata else allowed
 
 
-def _list_data_agents_via_mcp(session, token):
+def _agent_records(value, depth=0):
+    """Find DataAgent objects in structured or text MCP tool responses."""
+    if depth > 8:
+        return []
+    if isinstance(value, dict):
+        records = [value] if value.get("name") in DATA_AGENTS.values() else []
+        for item in value.values():
+            records.extend(_agent_records(item, depth + 1))
+        return records
+    if isinstance(value, list):
+        return [record for item in value for record in _agent_records(item, depth + 1)]
+    if isinstance(value, str) and value[:1] in ("{", "["):
+        try:
+            return _agent_records(json.loads(value), depth + 1)
+        except ValueError:
+            return []
+    return []
+
+
+def _list_data_agents_via_mcp(session, token, include_metadata=False):
     headers = {
         "Authorization": f"Bearer {token}", "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-03-26",
@@ -351,7 +379,10 @@ def _list_data_agents_via_mcp(session, token):
         try:
             result, _ = _mcp_call(session, headers, 3, "tools/call", {"name": "list_data_agents", "arguments": args})
             raw = json.dumps(result, ensure_ascii=False)
-            return [name for name, resource in DATA_AGENTS.items() if resource in raw]
+            allowed = [name for name, resource in DATA_AGENTS.items() if resource in raw]
+            metadata = {key: published_metadata(record) for record in _agent_records(result)
+                        for key, resource in DATA_AGENTS.items() if record.get("name") == resource and key in allowed}
+            return (allowed, metadata) if include_metadata else allowed
         except UserBigQueryAuthError:
             pass
     # Project-level listing can fail even when an agent was shared directly.
@@ -363,6 +394,7 @@ def _list_data_agents_via_mcp(session, token):
     if "name" not in schema:
         raise UserBigQueryAuthError("La herramienta de consulta de agentes no acepta un nombre de agente.")
     accessible = []
+    metadata = {}
     for index, (name, resource) in enumerate(DATA_AGENTS.items(), start=4):
         try:
             result, _ = _mcp_call(session, headers, index, "tools/call", {
@@ -370,10 +402,13 @@ def _list_data_agents_via_mcp(session, token):
             })
             if resource in json.dumps(result, ensure_ascii=False):
                 accessible.append(name)
+                record = next((item for item in _agent_records(result) if item.get("name") == resource), None)
+                if record:
+                    metadata[name] = published_metadata(record)
         except UserBigQueryAuthError as exc:
             if "HTTP 403" not in str(exc) and "HTTP 404" not in str(exc):
                 raise
-    return accessible
+    return (accessible, metadata) if include_metadata else accessible
 
 
 def query_data_agent_as_user(owner, question, chart_request="", history=None, agent="ventas"):

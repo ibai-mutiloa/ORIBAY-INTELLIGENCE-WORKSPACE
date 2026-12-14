@@ -43,10 +43,12 @@ def _synthesize(client, question, evidence):
     return summary
 
 
-def _next_step(client, question, allowed, evidence):
+def _next_step(client, question, allowed, evidence, catalog=None):
+    catalog = catalog or CATALOG
     payload = {
         "user_question": question,
-        "available_agents": [{"id": key, "description": CATALOG[key]["description"]}
+        "available_agents": [{"id": key, "description": catalog[key]["description"],
+                              "examples": catalog[key]["examples"][:6]}
                              for key in allowed if key in CATALOG],
         "evidence": [{"agent": item["agent"], "question": item["question"],
                       "answer": str(item["data"].get("answer", ""))[:MAX_EVIDENCE_CHARS],
@@ -69,7 +71,7 @@ def _next_step(client, question, allowed, evidence):
     return agent, task, str(step.get("reason") or "")[:180]
 
 
-def coordinate(question, allowed, query, fallback_agent):
+def coordinate(question, allowed, query, fallback_agent, catalog=None):
     """Return a response using at most three authorized agent calls."""
     allowed = [key for key in allowed if key in CATALOG]
     if fallback_agent not in allowed:
@@ -79,7 +81,7 @@ def coordinate(question, allowed, query, fallback_agent):
     seen = set()
     for _ in range(MAX_CALLS):
         try:
-            agent, task, reason = _next_step(client, question, allowed, evidence)
+            agent, task, reason = _next_step(client, question, allowed, evidence, catalog=catalog)
         except Exception:
             if evidence:
                 break

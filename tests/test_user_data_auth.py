@@ -16,6 +16,24 @@ _worker_spec.loader.exec_module(_worker_auth)
 
 
 class UserDataAuthTests(unittest.TestCase):
+    def test_published_hints_replace_local_examples_without_exposing_staging(self):
+        resource = "projects/aad-analitica-oee/locations/eu/dataAgents/agent_578b035c-7d8c-42c3-9b2d-e9e8a21d7d9c"
+        session = MagicMock()
+        session.get.return_value.ok = True
+        session.get.return_value.json.return_value = {"dataAgents": [{
+            "name": resource, "description": "Pedidos pendientes de expedición",
+            "dataAnalyticsAgent": {
+                "publishedContext": {"exampleQueries": [{"naturalLanguageQuestion": "¿Qué pedidos van con retraso?", "sqlQuery": "SELECT secret"}]},
+                "stagingContext": {"exampleQueries": [{"naturalLanguageQuestion": "No publicada"}]}}
+        }]}
+        session.__enter__.return_value = session
+        with patch("user_data_auth.user_access_token", return_value="test-token"), \
+             patch("user_data_auth.requests.Session", return_value=session):
+            allowed, metadata = list_data_agents_as_user("test@oribay.com", include_metadata=True)
+        self.assertEqual(allowed, ["expediciones"])
+        self.assertEqual(metadata["expediciones"]["examples"], ["¿Qué pedidos van con retraso?"])
+        self.assertNotIn("SELECT", str(metadata))
+
     def test_rest_discovery_denial_uses_existing_mcp_catalog(self):
         session = MagicMock()
         session.get.return_value.ok = False

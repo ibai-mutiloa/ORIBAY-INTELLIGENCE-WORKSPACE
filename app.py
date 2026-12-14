@@ -38,7 +38,7 @@ from user_data_auth import (UserBigQueryAuthError, begin_oauth, disconnect_oauth
 from user_data_auth import drive_is_connected
 import drive_tools
 from presentations import create_presentation
-from agent_catalog import CATALOG
+from agent_catalog import CATALOG, routing_catalog
 from agent_mentions import select_agent
 import long_term_memory
 from attachment_tools import extract_text, safe_name, agent_context, EXTENSIONS, MAX_BYTES
@@ -77,8 +77,18 @@ def current_owner():
 def allowed_data_agents():
     """One discovery call per request; failure denies access rather than guessing permissions."""
     if not hasattr(g, "allowed_data_agents"):
-        g.allowed_data_agents = list_data_agents_as_user(current_owner())
+        discovery = list_data_agents_as_user(current_owner(), include_metadata=True)
+        if isinstance(discovery, tuple):
+            g.allowed_data_agents, metadata = discovery
+        else:
+            g.allowed_data_agents, metadata = discovery, {}
+        g.routing_catalog = routing_catalog(metadata)
     return g.allowed_data_agents
+
+
+def current_routing_catalog():
+    allowed_data_agents()
+    return getattr(g, "routing_catalog", routing_catalog())
 
 
 def save_library_item(kind, title, payload, object_path=None):
@@ -1088,8 +1098,9 @@ def conversations_list():
 def available_agents():
     try:
         allowed = allowed_data_agents()
-        return jsonify(agents=allowed, catalog=[{"id": key, "name": item["name"]}
-                                                for key, item in CATALOG.items() if key in allowed])
+        return jsonify(agents=allowed, catalog=[{"id": key, "name": item["name"],
+                                                 "description": item["description"], "examples": item["examples"]}
+                                                for key, item in current_routing_catalog().items() if key in allowed])
     except Exception:
         app.logger.warning("No se pudo descubrir los agentes del usuario", exc_info=True)
         return jsonify(agents=[], error="No se pudieron comprobar los agentes disponibles.")
@@ -1325,7 +1336,8 @@ def ask():
                     # request sign-in below without calling that agent.
                     allowed = []
                     auth_unavailable = True
-                attachment_plan = decide(clean_question, allowed_agents=allowed)
+                attachment_plan = decide(clean_question, allowed_agents=allowed,
+                                         catalog=current_routing_catalog())
                 candidate = attachment_plan.get("data_agent")
                 if attachment_plan.get("route") in CATALOG and candidate in CATALOG:
                     if auth_unavailable:
@@ -1404,7 +1416,8 @@ def ask():
         except UserBigQueryAuthError:
             available = []
         allowed = [selected_agent] if selected_agent else available
-        plan = decide(clean_question, history, allowed_agents=allowed, forced_agent=selected_agent)
+        plan = decide(clean_question, history, allowed_agents=allowed, forced_agent=selected_agent,
+                      catalog=current_routing_catalog())
         if plan.get("route") == "drive":
             return jsonify(error="La gestión de archivos de Drive está pausada en el chat."), 400
         if plan.get("route") == "presentacion":
@@ -1476,7 +1489,8 @@ def ask():
             plan.setdefault("data_question", clean_question)
         if mode == "auto" and not selected_agent and plan["route"] in CATALOG and not source:
             from coordinator import coordinate
-            coordinated = coordinate(clean_question, allowed or [], query_agent, plan["data_agent"])
+            coordinated = coordinate(clean_question, allowed or [], query_agent, plan["data_agent"],
+                                     catalog=current_routing_catalog())
             result = execute_and_store(clean_question, plan, coordinated=coordinated)
         else:
             result = execute_and_store(clean_question, plan, conversation_history=conversation_history)
@@ -1515,7 +1529,8 @@ def route_request():
         return jsonify(error="Esta función está pausada temporalmente."), 503
     try:
         allowed = None if requested_intent(question) == "drive" else allowed_data_agents()
-        return jsonify(plan=decide(question, payload.get("history"), allowed_agents=allowed))
+        return jsonify(plan=decide(question, payload.get("history"), allowed_agents=allowed,
+                                   catalog=current_routing_catalog()))
     except AgentAccessDenied as exc:
         return jsonify(error=str(exc)), 403
     except UserBigQueryAuthError as exc:

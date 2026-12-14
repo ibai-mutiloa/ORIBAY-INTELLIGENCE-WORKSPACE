@@ -40,3 +40,21 @@ def load_catalog(path=None):
 
 
 CATALOG = load_catalog()
+
+
+def published_metadata(agent):
+    """Keep only routing hints from the published agent, never staging or SQL."""
+    context = (agent.get("dataAnalyticsAgent") or {}).get("publishedContext") or {}
+    examples = [str(item.get("naturalLanguageQuestion") or "").strip()[:160]
+                for item in context.get("exampleQueries", []) if isinstance(item, dict)]
+    description = str(agent.get("description") or "").strip()[:250]
+    return {"description": description, "examples": [x for x in examples if x][:6]}
+
+
+def routing_catalog(metadata=None):
+    """Stable aliases and resource IDs with live published hints when available."""
+    metadata = metadata or {}
+    return {key: {**item,
+                  "description": metadata.get(key, {}).get("description") or item["description"],
+                  "examples": metadata.get(key, {}).get("examples") or item["examples"]}
+            for key, item in CATALOG.items()}

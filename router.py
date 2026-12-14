@@ -246,7 +246,7 @@ def _fallback(message: str, history: list | None = None) -> dict:
 
 
 def decide(message: str, history: list | None = None, allowed_agents: list | None = None,
-           forced_agent: str | None = None) -> dict:
+           forced_agent: str | None = None, catalog: dict | None = None) -> dict:
     if requested_intent(message) == "alerta":
         return paused_alert_plan()
     token = os.environ.get("ORIBAY_TEST_ACCESS_TOKEN")
@@ -261,7 +261,7 @@ def decide(message: str, history: list | None = None, allowed_agents: list | Non
         response = client.models.generate_content(
             model=os.environ.get("ORIBAY_ROUTER_MODEL", "gemini-2.5-flash"),
             contents=json.dumps({"available_agents": [{"id": item["id"], "description": item["description"], "examples": item["examples"]}
-                                                      for key, item in CATALOG.items() if allowed_agents is None or key in allowed_agents],
+                                                      for key, item in (catalog or CATALOG).items() if allowed_agents is None or key in allowed_agents],
                                  "previous_analyses": safe_history,
                                  "current_user_request": message}, ensure_ascii=False),
             config=types.GenerateContentConfig(system_instruction=SYSTEM, response_mime_type="application/json", temperature=0),
