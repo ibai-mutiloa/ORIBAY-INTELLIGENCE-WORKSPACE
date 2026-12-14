@@ -976,11 +976,14 @@ def export_table_sheets():
         line = line.strip()
         if "|" not in line:
             continue
-        cells = [cell.strip().replace("\\_", "_").replace("`", "") for cell in line.strip("|").split("|")]
+        cells = [cell.strip().replace("\\|", "|").replace("\\_", "_").replace("`", "")
+                 for cell in re.split(r"(?<!\\)\|", line.strip("|"))]
         cells = [re.sub(r"\*\*(.*?)\*\*|__(.*?)__", lambda m: m.group(1) or m.group(2), cell) for cell in cells]
         if cells and not all(re.fullmatch(r":?-{2,}:?", cell.replace(" ", "")) for cell in cells):
             rows.append(cells)
     if len(rows) < 2 or max(map(len, rows), default=0) > 30:
+        app.logger.warning("Tabla no exportable: rows=%s max_columns=%s raw_chars=%s",
+                           len(rows), max(map(len, rows), default=0), len(raw))
         return jsonify(error="La tabla no tiene un tamaño compatible para exportarla."), 400
     width = max(map(len, rows))
     rows = [row + [""] * (width - len(row)) for row in rows]

@@ -292,7 +292,7 @@
 
   function appendTable(host, raw) {
     const lines = String(raw || '').split(/\r?\n/).map(line => line.trim()).filter(line => line.includes('|'));
-    const rows = lines.map(line => line.replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim().replace(/\\_/g, '_').replace(/`/g, '')))
+    const rows = lines.map(line => line.replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, '|').replace(/\\_/g, '_').replace(/`/g, '')))
       .filter(row => row.some(Boolean) && !row.every(cell => /^:?-{2,}:?$/.test(cell.replace(/\s/g, ''))));
     if (rows.length < 2) { host.append(make('pre', 'table-raw', String(raw))); return; }
 
