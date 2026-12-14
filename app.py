@@ -233,6 +233,7 @@ def save_conversation_result(conversation_ref, question, result, turn_id=""):
                          email_library_id=str((result.get("email") or {}).get("library_id", "")),
                          presentation=result.get("presentation") or {},
                          charts=charts, tables=tables, sql=sql,
+                         steps=(result.get("steps") or [])[:8],
                          memory_evidence=memory_evidence(result),
                          context=context,
                          plan={key: plan.get(key) for key in (

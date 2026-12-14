@@ -448,7 +448,11 @@
     card.append(make('div', 'eyebrow', 'ORIBAY · ASISTENTE'));
     const routeNames = { ventas: 'Ventas', adhesiva: 'Aplicación Adhesiva', expediciones: 'Expediciones', desarrollos: 'Desarrollos', general: 'Fuera de los agentes', archivo: 'Archivo de la conversación', pdf: 'Informe', presentacion: 'Presentación', correo: 'Gmail · mensaje', drive: 'Google Drive', alerta: 'Alerta', error: 'Solicitud' };
     const trace = make('div', 'tool-run');
-    stage(trace, '✦', 'Conversación', routeNames[message.route] || 'Respuesta guardada', 'done');
+    if (message.steps?.length) {
+      message.steps.forEach(item => stage(trace, '✦', item.name, item.detail || 'Paso completado', item.status === 'error' ? 'error' : 'done'));
+    } else {
+      stage(trace, '✦', 'Conversación', routeNames[message.route] || 'Respuesta guardada', 'done');
+    }
     if (message.route === 'drive') stage(trace, serviceIcon('drive'), 'Google Drive', message.answer || 'Acción preparada', 'done');
     if (message.route === 'correo') stage(trace, serviceIcon('gmail'), 'Gmail', 'Borrador de correo', 'done');
     if (message.presentation?.url) stage(trace, serviceIcon('drive'), 'Google Slides', 'Presentación guardada en Drive', 'done');
@@ -634,7 +638,7 @@
         agent_mode: selectedFile && !/^@/i.test(question) ? 'auto' : agentMode, attachment_id: attachmentId });
       if (selectedFile) { pendingFile = null; fileInput.value = ''; fileChip.hidden = true; workspaceInput.required = true; }
       run.replaceChildren();
-      const stepIcons = { Router: '✦', Gemini: '✦', Archivo: '📎', Regla: '◷', Ventas: '▥', 'Ventas Oribay': '▥', 'Aplicación Adhesiva': '▥', Expediciones: '⇢', 'Logística - Expediciones': '⇢', Desarrollos: '◇', PDF: '▤', 'Google Slides': serviceIcon('drive'), Gmail: serviceIcon('gmail'), Drive: serviceIcon('drive') };
+      const stepIcons = { Router: '✦', Coordinador: '✧', Gemini: '✦', Archivo: '📎', Regla: '◷', Ventas: '▥', 'Ventas Oribay': '▥', 'Aplicación Adhesiva': '▥', Expediciones: '⇢', 'Logística - Expediciones': '⇢', Desarrollos: '◇', PDF: '▤', 'Google Slides': serviceIcon('drive'), Gmail: serviceIcon('gmail'), Drive: serviceIcon('drive') };
       const completedSteps = data.steps?.length ? data.steps : [{ name: 'Router', detail: `Ruta elegida: ${data.route}`, status: 'done' }];
       completedSteps.forEach((item, index) => {
         const row = stage(run, stepIcons[item.name] || '✦', item.name, item.detail || 'Paso completado', item.status === 'error' ? 'error' : 'done');
