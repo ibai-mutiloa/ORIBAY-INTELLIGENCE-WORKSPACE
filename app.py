@@ -96,11 +96,33 @@ def current_routing_catalog():
 
 def save_library_item(kind, title, payload, object_path=None):
     item_id = str(uuid.uuid4())
+    if kind == "analysis" and isinstance(payload, dict):
+        payload = {**payload, "charts": encode_charts(payload.get("charts", []))}
     item = {"owner": current_owner(), "type": kind, "title": str(title)[:180],
             "payload": payload, "object_path": object_path or "",
             "created_at": datetime.now(timezone.utc).isoformat(), "deleted": False}
     firestore.Client(project=PROJECT).collection("oribay_library").document(item_id).set(item)
     return item_id
+
+
+def encode_charts(charts):
+    """Firestore rejects Vega's nested arrays; store each spec as JSON text."""
+    return [json.dumps(chart, ensure_ascii=False) for chart in charts if isinstance(chart, dict)]
+
+
+def decode_charts(charts):
+    decoded = []
+    for chart in charts or []:
+        if isinstance(chart, dict):
+            decoded.append(chart)
+        elif isinstance(chart, str):
+            try:
+                value = json.loads(chart)
+                if isinstance(value, dict):
+                    decoded.append(value)
+            except ValueError:
+                continue
+    return decoded
 
 
 def owned_conversation(conversation_id):
@@ -245,7 +267,7 @@ def save_conversation_result(conversation_ref, question, result, turn_id=""):
                          library_id=str(result.get("library_id", "")),
                          email_library_id=str((result.get("email") or {}).get("library_id", "")),
                          presentation=result.get("presentation") or {},
-                         charts=charts, tables=tables, sql=sql,
+                         charts=encode_charts(charts), tables=tables, sql=sql,
                          steps=(result.get("steps") or [])[:8],
                          memory_evidence=memory_evidence(result),
                          context=context,
@@ -1247,7 +1269,7 @@ def conversation_get(conversation_id):
                          "email_snapshot": email_snapshot, "email_invalid": email_invalid,
                          "presentation": message.get("presentation", {}),
                          "document_library_id": message.get("document_library_id", ""),
-                         "charts": message.get("charts", []), "tables": message.get("tables", []),
+                         "charts": decode_charts(message.get("charts", [])), "tables": message.get("tables", []),
                          "sql": message.get("sql", []),
                          "plan": message.get("plan", {})})
     return jsonify(id=conversation_id, title=conversation.get("summary") or conversation.get("title", "Chat de ventas"), messages=messages)
@@ -1757,10 +1779,13 @@ def execute_and_store(question: str, plan: dict, conversation_history=None, coor
         saved_charts = result.get("charts", [])[:6]
         while saved_charts and len(json.dumps(saved_charts, ensure_ascii=False).encode("utf-8")) > 650_000:
             saved_charts.pop()
-        result["library_id"] = save_library_item("analysis", question[:180], {
-            "question": question[:2000], "answer": result.get("answer", "")[:12000],
-            "charts": saved_charts, "tables": result.get("tables", [])[:6], "route": route,
-            "data_agent": result.get("data_agent", "ventas")})
+        try:
+            result["library_id"] = save_library_item("analysis", question[:180], {
+                "question": question[:2000], "answer": result.get("answer", "")[:12000],
+                "charts": saved_charts, "tables": result.get("tables", [])[:6], "route": route,
+                "data_agent": result.get("data_agent", "ventas")})
+        except Exception:
+            app.logger.exception("No se pudo guardar el análisis en la biblioteca")
     if route == "presentacion" and result.get("presentation"):
         result["presentation"]["library_id"] = save_library_item(
             "presentation", result["presentation"]["title"],
@@ -1938,7 +1963,10 @@ def library_item(item_id):
     item = doc.to_dict()
     if item.get("type") == "email" and has_access_refusal((item.get("payload") or {}).get("body", "")):
         return jsonify(error="Este borrador contiene una respuesta de falta de acceso y se ha bloqueado."), 409
-    return jsonify(id=doc.id, type=item.get("type"), title=item.get("title"), created_at=item.get("created_at"), payload=item.get("payload", {}))
+    payload = item.get("payload", {})
+    if item.get("type") == "analysis" and isinstance(payload, dict):
+        payload = {**payload, "charts": decode_charts(payload.get("charts", []))}
+    return jsonify(id=doc.id, type=item.get("type"), title=item.get("title"), created_at=item.get("created_at"), payload=payload)
 
 
 @app.get("/api/library/<item_id>/download")
