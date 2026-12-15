@@ -319,14 +319,16 @@
       indexes.forEach(index => {
         const td = document.createElement('td');
         let value = row[index] || '';
-        const isReferenceColumn = /(^|[^a-z])oem([^a-z]|$)|(^|[^a-z])oes([^a-z]|$)/i.test(normalized[index]);
+        const header = normalized[index].replace(/_/g, '');
+        const isReferenceColumn = /(^|[^a-z])oem([^a-z]|$)|(^|[^a-z])oes([^a-z]|$)/i.test(normalized[index])
+          || /^(referencia|ref|codigo|cod)(del)?cliente$/.test(header);
+        if (isReferenceColumn && /^\d{1,3}(?:\.\d{3})+$/.test(value)) value = value.replace(/\./g, '');
         if (!isReferenceColumn && /^-?\d+(?:\.\d+)?$/.test(value) && !/^\d{4}-\d{2}(?:-\d{2})?$/.test(value)) {
           const number = Number(value);
-          const header = normalized[index];
-          const isPercent = /pct|porcentaje|%/.test(header);
-          const isCount = /unidad|pieza|buena|producida|reoperar|horas?|totalperiodo/i.test(header)
-            && !isPercent && !/eur|importe|facturaci[oó]n|precio|tarifa|coste|margen|€/.test(header);
-          const isMoney = !isPercent && !isCount && /eur|importe|facturaci[oó]n|precio|tarifa|coste|margen|€/.test(header);
+          const isPercent = /pct|porcentaje|%/.test(normalized[index]);
+          const isCount = /unidad|pieza|buena|producida|reoperar|horas?|totalperiodo/i.test(normalized[index])
+            && !isPercent && !/eur|importe|facturaci[oó]n|precio|tarifa|coste|margen|€/.test(normalized[index]);
+          const isMoney = !isPercent && !isCount && /eur|importe|facturaci[oó]n|precio|tarifa|coste|margen|€/.test(normalized[index]);
           value = new Intl.NumberFormat('es-ES', {
             minimumFractionDigits: isMoney ? 2 : 0,
             maximumFractionDigits: isMoney ? 2 : Number.isInteger(number) ? 0 : 2,
